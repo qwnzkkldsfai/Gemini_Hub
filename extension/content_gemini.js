@@ -2,6 +2,7 @@
 
 (() => {
   const BTN_ATTR = "data-gemini-hub-injected";
+  const HOST_MARK_ATTR = "data-gemini-hub-bound";
   const STYLE_ID = "gemini-hub-companion-styles";
   const isZh = (document.documentElement.lang || navigator.language || "")
     .toLowerCase()
@@ -13,14 +14,14 @@
         sending: "⏳ 投递中…",
         sent: "✓ 已送达 Antigravity",
         failed: "⚠ 守护进程未启动",
-        fabTitle: "将最近一条 Gemini 回复投递至本地 Antigravity 收件箱",
+        fabTitle: "将该条 Gemini 回复投递至本地 Antigravity 收件箱",
       }
     : {
         send: "⚡ Send to Hub",
         sending: "⏳ Sending…",
         sent: "✓ Sent to Antigravity",
         failed: "⚠ Daemon offline",
-        fabTitle: "Send latest Gemini response to local Antigravity inbox",
+        fabTitle: "Send this Gemini response to local Antigravity inbox",
       };
 
   function injectStyles() {
@@ -44,6 +45,8 @@
         font-size: 12px;
         font-weight: 500;
         line-height: 1.4;
+        white-space: nowrap;
+        vertical-align: middle;
         cursor: pointer;
         transition: background 0.16s ease, border-color 0.16s ease, transform 0.1s ease;
       }
@@ -80,7 +83,6 @@
       return "";
     }
     const clone = container.cloneNode(true);
-    // Remove injected button or UI toolbars from cloned tree before extracting text
     clone
       .querySelectorAll(`[${BTN_ATTR}], message-actions, .ghub-inline-btn, button, mat-icon`)
       .forEach((el) => el.remove());
@@ -94,21 +96,39 @@
     return (clone.innerText || clone.textContent || "").replace(/\n{3,}/g, "\n\n").trim();
   }
 
-  function findResponseContainer(actionBar) {
+  function findResponseContainer(node) {
     const selectors = [
       "model-response",
       "[data-message-author-role='model']",
-      ".model-response-text",
       ".response-container",
       "article",
     ];
     for (const sel of selectors) {
-      const match = actionBar.closest(sel);
+      const match = node.closest(sel);
       if (match) {
         return match;
       }
     }
-    return actionBar.parentElement || document.body;
+    return node.parentElement || document.body;
+  }
+
+  function pickSingleActionRow(respNode) {
+    // Priority 1: Inline flex row directly containing the native Copy button
+    const copyBtn = respNode.querySelector(
+      "button[data-test-id='copy-button'], button[aria-label*='Copy' i], button[aria-label*='复制']"
+    );
+    if (copyBtn && copyBtn.parentElement) {
+      return copyBtn.parentElement;
+    }
+    // Priority 2: Inner buttons container inside <message-actions>
+    const innerButtons = respNode.querySelector(
+      "message-actions .buttons-container-v2, message-actions [class*='buttons-container'], message-actions > div"
+    );
+    if (innerButtons) {
+      return innerButtons;
+    }
+    // Priority 3: <message-actions> or footer fallback
+    return respNode.querySelector("message-actions, .message-actions, .response-container-footer");
   }
 
   function createSendButton(getResponseText) {
@@ -166,34 +186,38 @@
   function scanAndInject() {
     try {
       injectStyles();
-      // Strategy 1: Native Gemini response action bars
-      const candidateBars = document.querySelectorAll(
-        "message-actions, .message-actions, .response-container-footer, [class*='action-bar']"
-      );
-      candidateBars.forEach((bar) => {
-        if (bar.querySelector(`[${BTN_ATTR}]`)) {
+      // Collect distinct response blocks so we NEVER inject more than 1 button per AI response
+      const responseBlocks = new Set();
+      document
+        .querySelectorAll("model-response, [data-message-author-role='model'], .response-container")
+        .forEach((el) => responseBlocks.add(findResponseContainer(el)));
+
+      if (responseBlocks.size === 0) {
+        document
+          .querySelectorAll("message-actions, button[aria-label*='Copy' i], button[aria-label*='复制']")
+          .forEach((el) => responseBlocks.add(findResponseContainer(el)));
+      }
+
+      responseBlocks.forEach((respNode) => {
+        if (!respNode) {
           return;
         }
-        const respNode = findResponseContainer(bar);
-        const btn = createSendButton(() => extractMarkdownFromNode(respNode));
-        bar.appendChild(btn);
-      });
-
-      // Strategy 2: Resilient fallback anchored next to Copy response buttons if DOM classes change
-      if (candidateBars.length === 0) {
-        const copyBtns = document.querySelectorAll(
-          "button[aria-label*='Copy' i], button[aria-label*='复制']"
-        );
-        copyBtns.forEach((copyBtn) => {
-          const parent = copyBtn.parentElement;
-          if (!parent || parent.querySelector(`[${BTN_ATTR}]`)) {
-            return;
+        // Deduplicate: if a previous version or nested element injected >1 button, keep only 1
+        const existingBtns = respNode.querySelectorAll(`[${BTN_ATTR}]`);
+        if (existingBtns.length > 0) {
+          for (let i = 1; i < existingBtns.length; i += 1) {
+            existingBtns[i].remove();
           }
-          const respNode = findResponseContainer(parent);
-          const btn = createSendButton(() => extractMarkdownFromNode(respNode));
-          parent.appendChild(btn);
-        });
-      }
+          return;
+        }
+        const targetRow = pickSingleActionRow(respNode);
+        if (!targetRow) {
+          return;
+        }
+        respNode.setAttribute(HOST_MARK_ATTR, "1");
+        const btn = createSendButton(() => extractMarkdownFromNode(respNode));
+        targetRow.appendChild(btn);
+      });
     } catch (_err) {
       // Never break host page even if Gemini DOM undergoes major changes
     }

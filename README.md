@@ -128,9 +128,9 @@ This wizard configures your preferred language (`en` / `zh-CN`), detects your st
 4. Go to **APIs & Services → Credentials → + Create Credentials → OAuth client ID**:
    - Application type: **Desktop app**
    - Click **Create** and click **Download JSON**.
-5. Authorize `gemini-hub` with the downloaded file:
+5. Authorize `gemini-hub` (automatically detects the newest `client_secret_*.json` in `~/Downloads`, or pass `--credentials-file <path>`):
    ```bash
-   gemini-hub auth --credentials-file ~/Downloads/client_secret_xxx.json
+   gemini-hub auth
    ```
    A browser tab will open once to grant permission, save `token.json` with `0600` permissions in your OS config folder, create your fixed-ID `⚡ Gemini Hub - Now` Google Doc, and print its permanent URL!
 

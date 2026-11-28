@@ -294,9 +294,49 @@ def _cmd_sync_now(ns: object) -> int:
     return 0
 
 
+def _discover_oauth_credentials_file(explicit_arg: str | None):
+    """Resolve explicit path, glob pattern, or auto-discover newest client_secret*.json in ~/Downloads."""
+    import glob
+    from pathlib import Path
+
+    if explicit_arg:
+        expanded_str = explicit_arg.strip()
+        direct = Path(expanded_str).expanduser()
+        if direct.is_file():
+            return direct.resolve()
+        # Support wildcard globs or accidental 'client_secret_xxx.json' placeholder
+        glob_matches = [Path(p) for p in glob.glob(str(direct)) if Path(p).is_file()]
+        if glob_matches:
+            glob_matches.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+            return glob_matches[0].resolve()
+        if "xxx" in direct.name.lower() and direct.parent.is_dir():
+            siblings = sorted(
+                direct.parent.glob("client_secret*.json"),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
+            if siblings:
+                return siblings[0].resolve()
+        return None
+
+    # Auto-scan ~/Downloads and current working directory when --credentials-file is omitted
+    search_dirs = [Path.cwd(), Path.home() / "Downloads"]
+    candidates: list[Path] = []
+    for d in search_dirs:
+        if not d.is_dir():
+            continue
+        candidates.extend(p for p in d.glob("client_secret*.json") if p.is_file())
+        cand_cred = d / "credentials.json"
+        if cand_cred.is_file():
+            candidates.append(cand_cred)
+    if candidates:
+        candidates.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        return candidates[0].resolve()
+    return None
+
+
 def _cmd_auth(ns: object) -> int:
     import shutil
-    from pathlib import Path
 
     from gemini_hub.config import HubConfig, ensure_secure_dir, set_secure_file_permissions
     from gemini_hub.gdocs_writer import GDocsWhiteboardWriter, build_google_services
@@ -307,13 +347,27 @@ def _cmd_auth(ns: object) -> int:
     ensure_secure_dir(cfg.config_dir)
 
     cred_src = getattr(ns, "credentials_file", None)
-    if cred_src:
-        src_p = Path(cred_src).expanduser().resolve()
-        if not src_p.is_file():
-            sys.stderr.write(f"Credentials file not found: {src_p}\n")
+    if cred_src or not cfg.credentials_path.is_file():
+        discovered = _discover_oauth_credentials_file(cred_src)
+        if discovered is not None:
+            if discovered.resolve() != cfg.credentials_path.resolve():
+                shutil.copy2(discovered, cfg.credentials_path)
+                set_secure_file_permissions(cfg.credentials_path)
+            print(f"Using OAuth client secret: {discovered}")
+        elif not cfg.credentials_path.is_file():
+            if cfg.language == "zh-CN":
+                sys.stderr.write(
+                    "未找到 Google OAuth 桌面客户端凭据文件（client_secret_*.json）。\n"
+                    "请先在 Google Cloud Console 创建「桌面应用 (Desktop app)」OAuth 客户端并下载 JSON 到「下载 (Downloads)」文件夹，\n"
+                    f"随后直接运行 `gemini-hub auth`（它会自动从 Downloads 识别），或手动放入：{cfg.credentials_path}\n"
+                )
+            else:
+                sys.stderr.write(
+                    "Google OAuth Desktop client JSON (client_secret_*.json) not found.\n"
+                    "Download a 'Desktop app' OAuth client JSON from Google Cloud Console into ~/Downloads,\n"
+                    f"then simply run `gemini-hub auth` (auto-detected), or place it at: {cfg.credentials_path}\n"
+                )
             return 1
-        shutil.copy2(src_p, cfg.credentials_path)
-        set_secure_file_permissions(cfg.credentials_path)
 
     drive_service, docs_service = build_google_services(cfg, interactive=True)
     backend = create_storage_backend(cfg, drive_service=drive_service)

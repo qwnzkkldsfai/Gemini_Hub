@@ -127,9 +127,9 @@ gemini-hub init --lang zh-CN
 4. 进入 **Credentials（凭据）→ + Create Credentials（创建凭据）→ OAuth client ID**：
    - Application type（应用类型）选择 **Desktop app（桌面应用）**。
    - 创建后点击 **Download JSON（下载 JSON）**。
-5. 运行一行命令完成本地授权与白板建档：
+5. 运行一行命令完成本地授权与白板建档（会自动从系统的 `Downloads` 下载目录识别刚下载的 `client_secret_*.json`，无需手动拼长文件名）：
    ```bash
-   gemini-hub auth --credentials-file ~/Downloads/client_secret_xxx.json
+   gemini-hub auth
    ```
    浏览器完成一次点击授权后，凭据与令牌将以 `0600` 权限安全保存在系统配置目录，自动创建固定 ID 的「⚡ 刚刚 (Gemini Hub Now)」文档并输出直达 URL！
 

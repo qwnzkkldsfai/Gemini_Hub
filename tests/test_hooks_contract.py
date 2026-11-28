@@ -298,3 +298,17 @@ def test_hooks_module_never_imports_heavy_packages() -> None:
     }
     assert loaded_mods.isdisjoint(forbidden), f"Forbidden heavy modules imported: {loaded_mods & forbidden}"
 
+
+def test_auth_auto_discovers_client_secret_in_downloads_or_placeholder(tmp_path: Path) -> None:
+    from gemini_hub.cli import _discover_oauth_credentials_file
+
+    dl_dir = tmp_path / "Downloads"
+    dl_dir.mkdir()
+    real_secret = dl_dir / "client_secret_987654321-abc.apps.googleusercontent.com.json"
+    real_secret.write_text('{"installed":{}}', encoding="utf-8")
+
+    # Even if user typed literal 'client_secret_xxx.json' placeholder, auto-discovers real file in same folder!
+    found = _discover_oauth_credentials_file(str(dl_dir / "client_secret_xxx.json"))
+    assert found == real_secret.resolve()
+
+
