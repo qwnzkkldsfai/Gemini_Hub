@@ -349,22 +349,42 @@ class GDocsWhiteboardWriter:
         return requests
 
     def update_handoff(self, entry: HandoffEntry, update_project_doc: bool = True) -> dict[str, Any]:
-        """Update local rolling windows and overwrite fixed Now Doc (+ Project Doc) in-place."""
+        """Update local rolling windows, write synced Drive .md whiteboards, and overwrite Google Docs if OAuth is configured."""
         now_entries = self.push_window_entry(entry, window_key="__now__")
         proj_key = normalize_workspace_key(entry.workspace_name)
         proj_entries = self.push_window_entry(entry, window_key=f"proj_{proj_key}")
 
+        reg = self.registry_mgr.load()
+        now_title = reg.now_doc_title or t("now_doc_title", lang=self.lang)
+        hub_root = self.state_dir.parent
+
+        # Zero-OAuth native sync path: always atomically overwrite fixed .md whiteboards inside hub_root
+        # (e.g. `G:\我的云端硬盘\GeminiHub\⚡ 刚刚 (Gemini Hub Now).md`). When Google Drive for Desktop
+        # is mounted, it syncs this fixed file in-place using the user's existing Drive login, and
+        # Gemini's `@Google Drive` extension reads `.md` files natively with zero Google Cloud setup!
+        now_text, _ = render_whiteboard_document(title=now_title, entries=now_entries, lang=self.lang)
+        local_now_md = hub_root / f"{now_title}.md"
+        atomic_write_text(local_now_md, now_text)
+
+        local_proj_md: Path | None = None
+        if update_project_doc and proj_key:
+            proj_title = t("project_doc_title", lang=self.lang, workspace=proj_key)
+            proj_text, _ = render_whiteboard_document(
+                title=proj_title, entries=proj_entries, lang=self.lang
+            )
+            local_proj_md = hub_root / "projects" / f"{proj_title}.md"
+            atomic_write_text(local_proj_md, proj_text)
+
         result: dict[str, Any] = {
             "now_entries_count": len(now_entries),
-            "now_doc_id": None,
-            "project_doc_id": None,
+            "now_doc_id": reg.now_doc_id,
+            "project_doc_id": reg.get_project_doc_id(proj_key),
+            "local_now_md": str(local_now_md),
+            "local_project_md": str(local_proj_md) if local_proj_md else None,
             "synced_remote": False,
         }
 
         if self.drive_service is None or self.docs_service is None:
-            reg = self.registry_mgr.load()
-            result["now_doc_id"] = reg.now_doc_id
-            result["project_doc_id"] = reg.get_project_doc_id(proj_key)
             return result
 
         reg = self.ensure_now_doc()

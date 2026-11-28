@@ -114,10 +114,20 @@ This wizard configures your preferred language (`en` / `zh-CN`), detects your st
 
 ---
 
-## Google Cloud OAuth Desktop Credentials (5-Step Setup, \$0 Cost)
+## Cloud Whiteboard Sync: Zero-OAuth Drive Sync (Recommended) vs Google Cloud OAuth
+
+### Option A: Zero-OAuth Mode with Google Drive for Desktop (Recommended for Windows & macOS)
+
+If you already have **Google Drive for Desktop** signed in and mounted (`G:\My Drive` on Windows or `~/Library/CloudStorage/GoogleDrive-*` on macOS), **you do NOT need Google Cloud Console or `gemini-hub auth` at all!**
+
+- On every Antigravity turn completion, `Gemini_Hub` atomically updates **`GeminiHub/⚡ Gemini Hub - Now.md`** (and `GeminiHub/projects/📁 <Project>.md`) in-place inside your synced Drive folder.
+- Google Drive Desktop automatically syncs the updated file using your existing Google login while preserving its Drive File ID.
+- Gemini's `@Google Drive` extension natively reads `.md` files—just type `@Google Drive Gemini Hub Now` (or click `+` → *Add from Drive*) for instant context!
+
+### Option B: Clientless Mode via Google Cloud OAuth (`pure_api` / Native `.gdoc`, \$0 Cost)
 
 > [!IMPORTANT]
-> **100% Self-Hosted & Private**: You use your own personal Google Cloud OAuth Desktop credential. Calling Google Drive API v3 and Google Docs API v1 is **completely free (\$0)**, requires no billing card, uses the least-privilege `drive.file` scope (only touches files created by Gemini_Hub), and keeps **100% of your data inside your own Google Drive**.
+> Only needed on Linux machines without a Drive sync client (`pure_api` mode) or if you specifically want native `.gdoc` files via the Docs API. Note: **"Desktop app"** below refers to the OAuth Client Type dropdown option in the Google Cloud web console (not a downloadable app).
 
 1. Open [Google Cloud Console](https://console.cloud.google.com/) and create a new project (e.g., `Gemini-Hub-Personal`).
 2. Navigate to **APIs & Services → Library**, search for and **Enable** both:

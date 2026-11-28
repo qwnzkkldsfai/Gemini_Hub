@@ -113,10 +113,20 @@ gemini-hub init --lang zh-CN
 
 ---
 
-## 三、 Google Cloud OAuth 桌面客户端凭据 5 步创建指南
+## 三、 云端白板同步方式：免鉴权直通（推荐） vs Google Cloud OAuth（无客户端可选）
+
+### 方式 A：已安装 Google Drive 桌面版同步盘（Windows / macOS 强烈推荐 · **零配置免鉴权**）
+
+只要你的电脑已经登录并挂载了 Google Drive 桌面客户端（例如 Windows 的 `G:\我的云端硬盘` 或 macOS 的 `~/Library/CloudStorage/GoogleDrive-*`），**你完全不需要去折腾 Google Cloud Console，也不需要运行 `gemini-hub auth`！**
+
+- 每次 Antigravity 结束对话，`Gemini_Hub` 会直接在你的同步盘里原地覆盖更新固定文件 **`GeminiHub/⚡ 刚刚 (Gemini Hub Now).md`** 与 **`GeminiHub/projects/📁 <项目名>.md`**；
+- Google Drive 桌面版会直接复用你现有的 Google 登录态，在 1～2 秒内将其同步至云端（保持同一文件 ID 不变，无新文件索引延迟）；
+- Gemini 的 `@Google Drive` 扩展原生支持读取 `.md` 文件——你在 Gemini 里直接输入 `@Google Drive Gemini Hub Now`（或点 `+` 从云端硬盘添加该文件）即可秒读！
+
+### 方式 B：未安装同步盘客户端（如纯命令行 Linux 机器 · 可选 Google Cloud OAuth 5 步配置）
 
 > [!NOTE]
-> **仅个人自用 · 零费用 · 100% 隐私可控**：本项目不经过任何第三方中转服务器。你在自己的 Google Cloud 账号下创建桌面客户端凭据，调用 Google Drive / Docs API **完全免费（\$0，无需绑定信用卡）**，仅申请最小化的 `drive.file` 权限，**所有工程摘要与纸条 100% 留在你自己的 Google Drive 中**。
+> 仅当你未安装 Google Drive 桌面客户端（使用 `pure_api` 模式）或希望生成原生 `.gdoc` 格式文档时才需要配置此项。此处“Desktop app（桌面应用）”指的是 Google Cloud 网页后台创建 OAuth 客户端时的**下拉类型选项**（并非下载桌面软件）。
 
 1. 打开 [Google Cloud Console](https://console.cloud.google.com/)，新建一个个人项目（例如 `Gemini-Hub-Personal`）。
 2. 进入 **APIs & Services（API 和服务）→ Library（库）**，依次搜索并点击 **Enable（启用）**：

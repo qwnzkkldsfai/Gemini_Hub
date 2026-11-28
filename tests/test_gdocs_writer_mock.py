@@ -160,3 +160,26 @@ def test_fixed_file_id_preserved_and_rolling_window_capped_at_3(tmp_path: Path) 
     assert reg.now_doc_id == fixed_now_id
     assert reg.get_project_doc_id("RepoA") is not None
     assert reg.get_project_doc_id("Gemini_Hub") is not None
+
+
+def test_zero_oauth_local_drive_markdown_whiteboard_sync(tmp_path: Path) -> None:
+    """When Google Drive Desktop is mounted (local_sync) without OAuth tokens,
+    update_handoff still atomically maintains the fixed .md whiteboard in hub_root."""
+    hub_root = tmp_path / "GeminiHub"
+    writer = GDocsWhiteboardWriter(
+        state_dir=hub_root / "state",
+        drive_service=None,
+        docs_service=None,
+        rolling_window_size=3,
+        lang="zh-CN",
+    )
+    res = writer.update_handoff(_make_entry(1, "Gemini_Hub"))
+    assert res["synced_remote"] is False
+    now_md = Path(res["local_now_md"])
+    proj_md = Path(res["local_project_md"])
+    assert now_md.is_file()
+    assert now_md.name == "⚡ 刚刚 (Gemini Hub Now).md"
+    assert "Goal #1" in now_md.read_text(encoding="utf-8")
+    assert proj_md.is_file()
+    assert proj_md.name == "📁 Gemini_Hub.md"
+

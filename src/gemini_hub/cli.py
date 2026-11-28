@@ -423,17 +423,17 @@ def _cmd_doctor(ns: object) -> int:
         }
     )
 
-    # 2. OAuth & Fixed Doc Registry check
+    # 2. Whiteboard & OAuth status (in local_sync mode, Google Drive Desktop syncs .md whiteboards zero-OAuth!)
     reg = RegistryManager(backend.state_dir).load()
-    has_creds = cfg.credentials_path.is_file()
     has_token = cfg.token_path.is_file()
+    is_local_sync = backend.mode_name == "local_sync"
     checks.append(
         {
-            "name": "google_oauth_and_registry",
-            "ok": has_token and bool(reg.now_doc_id),
+            "name": "whiteboard_and_oauth",
+            "ok": is_local_sync or (has_token and bool(reg.now_doc_id)),
             "detail": (
-                f"credentials={has_creds}, token={has_token}, "
-                f"now_doc_id={reg.now_doc_id or 'not_created_yet'}"
+                f"local_drive_md={'enabled (zero-OAuth)' if is_local_sync else 'no'}, "
+                f"oauth_token={has_token}, gdoc_id={reg.now_doc_id or 'optional_in_local_sync'}"
             ),
         }
     )
@@ -612,6 +612,20 @@ def _cmd_init(ns: object) -> int:
         doc_title = reg.now_doc_title or t("now_doc_title", lang=cfg.language)
         print(f"\n{t('init_done', lang=cfg.language)}\n  {reg.now_doc_url}\n")
         print(t("init_skill_tip", lang=cfg.language, title=doc_title, url=reg.now_doc_url))
+    elif cfg.storage_mode == "local_sync":
+        now_md_name = f"{t('now_doc_title', lang=cfg.language)}.md"
+        if cfg.language == "zh-CN":
+            print(
+                f"\n✓ 已启用「本地同步盘免鉴权模式」({backend.root_dir}) — 无需配置 Google Cloud OAuth！\n"
+                f"  每次对话结束将自动原地更新：{backend.root_dir / now_md_name}\n"
+                f"  在 Gemini 中直接输入 `@Google Drive Gemini Hub Now`（或点击 `+` 从云端硬盘选择该文件）即可秒读最新进展！"
+            )
+        else:
+            print(
+                f"\n✓ Zero-OAuth Local Drive Sync enabled ({backend.root_dir}) — No Google Cloud setup needed!\n"
+                f"  Auto-updated whiteboard: {backend.root_dir / now_md_name}\n"
+                "  In Gemini, simply type `@Google Drive Gemini Hub Now` (or attach it from Drive) to read instant context!"
+            )
     elif cfg.language == "zh-CN":
         print(
             "\n本地初始化已完成！下一步只需把从 Google Cloud Console 下载的 OAuth JSON 放入系统「下载 (Downloads)」文件夹，\n"
