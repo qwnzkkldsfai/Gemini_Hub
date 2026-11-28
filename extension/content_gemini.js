@@ -2,7 +2,6 @@
 
 (() => {
   const BTN_ATTR = "data-gemini-hub-injected";
-  const HOST_MARK_ATTR = "data-gemini-hub-bound";
   const STYLE_ID = "gemini-hub-companion-styles";
   const isZh = (document.documentElement.lang || navigator.language || "")
     .toLowerCase()
@@ -37,7 +36,7 @@
         justify-content: center;
         gap: 4px;
         height: 28px;
-        margin-left: 8px;
+        margin-left: auto;
         padding: 0 11px;
         border-radius: 999px;
         border: 1px solid rgba(128, 134, 139, 0.34);
@@ -87,7 +86,9 @@
     }
     const clone = container.cloneNode(true);
     clone
-      .querySelectorAll(`[${BTN_ATTR}], message-actions, .ghub-inline-btn, button, mat-icon`)
+      .querySelectorAll(
+        `[${BTN_ATTR}], message-actions, .message-actions, .response-container-footer, .ghub-inline-btn, button, mat-icon`
+      )
       .forEach((el) => el.remove());
 
     clone.querySelectorAll("pre").forEach((pre) => {
@@ -115,13 +116,31 @@
     return node.parentElement || document.body;
   }
 
+  function isElementVisible(el) {
+    if (!el || el.hidden) {
+      return false;
+    }
+    const cs = window.getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0") {
+      return false;
+    }
+    return el.getClientRects().length > 0;
+  }
+
+  function getVisibleNativeActionButtons(scopeEl) {
+    if (!scopeEl) {
+      return [];
+    }
+    return Array.from(scopeEl.querySelectorAll(`button:not([${BTN_ATTR}])`)).filter(
+      isElementVisible
+    );
+  }
+
   function isHorizontalActionRow(el) {
     if (!el || el.nodeType !== 1) {
       return false;
     }
-    // Must contain multiple native action buttons (skipping single-icon Angular wrappers like <copy-button>)
-    const nativeButtons = el.querySelectorAll(`button:not([${BTN_ATTR}])`);
-    if (nativeButtons.length < 2) {
+    if (getVisibleNativeActionButtons(el).length < 2) {
       return false;
     }
     const cs = window.getComputedStyle(el);
@@ -130,34 +149,51 @@
     return isFlex && isRow;
   }
 
-  function pickRightmostToolbarRow(respNode) {
-    // Walk up from Copy / More / Thumb buttons until we hit the shared horizontal flex toolbar row,
-    // so appending places our button cleanly at the far right AFTER `...` without displacing any icon.
-    const anchorBtn = respNode.querySelector(
-      "message-actions button[data-test-id='copy-button'], " +
-        "message-actions button[aria-label*='Copy' i], " +
-        "message-actions button[aria-label*='复制'], " +
-        "message-actions button"
-    );
-    if (anchorBtn) {
-      let cur = anchorBtn.parentElement;
+  function pickCompletedToolbarRow(respNode) {
+    // Strictly inspect the footer / <message-actions> zone — NEVER thought-toggle headers
+    // or inline citation chips inside the streaming body.
+    // While Gemini is still thinking/streaming, native action buttons (Thumb/Copy/More)
+    // are not rendered or visible yet; returning null prevents premature left-aligned pills!
+    const footerZone =
+      respNode.querySelector("message-actions, .message-actions") ||
+      respNode.querySelector(".response-container-footer");
+
+    if (!footerZone) {
+      // Fallback if DOM tags change in future: require an explicit visible Copy button
+      const copyFallback = respNode.querySelector(
+        "button[data-test-id='copy-button'], button[aria-label*='Copy' i], button[aria-label*='复制']"
+      );
+      if (!copyFallback || !isElementVisible(copyFallback)) {
+        return null;
+      }
+      let cur = copyFallback.parentElement;
       while (cur && cur !== respNode) {
         if (isHorizontalActionRow(cur)) {
           return cur;
         }
         cur = cur.parentElement;
       }
+      return null;
     }
 
-    // Fallback: explicit buttons container inside <message-actions>
-    const explicitRow = respNode.querySelector(
-      "message-actions .buttons-container-v2, message-actions [class*='buttons-container']"
-    );
-    if (explicitRow) {
-      return explicitRow;
+    const visibleBtns = getVisibleNativeActionButtons(footerZone);
+    if (visibleBtns.length < 2) {
+      // Streaming / thinking in progress — wait until Gemini renders its action toolbar
+      return null;
     }
 
-    return respNode.querySelector("message-actions, .message-actions, .response-container-footer");
+    // Prefer the outer horizontal flex bar inside <message-actions> / footer so `margin-left: auto`
+    // docks the pill all the way to the far right edge (matching completed responses).
+    let bestRow = null;
+    let cur = visibleBtns[0].parentElement;
+    const stopAt = footerZone.parentElement || respNode;
+    while (cur && cur !== stopAt) {
+      if (isHorizontalActionRow(cur)) {
+        bestRow = cur;
+      }
+      cur = cur.parentElement;
+    }
+    return bestRow;
   }
 
   function createSendButton(getResponseText) {
@@ -230,18 +266,21 @@
         if (!respNode) {
           return;
         }
-        const targetRow = pickRightmostToolbarRow(respNode);
+        const targetRow = pickCompletedToolbarRow(respNode);
+        const existingBtns = respNode.querySelectorAll(`[${BTN_ATTR}]`);
+
+        // If response is currently thinking/streaming (no completed toolbar yet),
+        // ensure no premature or stale pill is shown.
         if (!targetRow) {
+          existingBtns.forEach((b) => b.remove());
           return;
         }
-        const existingBtns = respNode.querySelectorAll(`[${BTN_ATTR}]`);
+
         if (existingBtns.length === 1 && existingBtns[0].parentElement === targetRow) {
           return;
         }
-        // Remove any misplaced or duplicate button before appending at the right end of targetRow
         existingBtns.forEach((b) => b.remove());
 
-        respNode.setAttribute(HOST_MARK_ATTR, "1");
         const btn = createSendButton(() => extractMarkdownFromNode(respNode));
         targetRow.appendChild(btn);
       });
