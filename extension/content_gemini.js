@@ -34,19 +34,22 @@
       .ghub-inline-btn {
         display: inline-flex;
         align-items: center;
-        gap: 5px;
-        margin-left: 6px;
-        padding: 4px 10px;
+        justify-content: center;
+        gap: 4px;
+        height: 28px;
+        margin-left: 8px;
+        padding: 0 11px;
         border-radius: 999px;
-        border: 1px solid rgba(128, 134, 139, 0.32);
+        border: 1px solid rgba(128, 134, 139, 0.34);
         background: rgba(26, 115, 232, 0.08);
         color: inherit;
         font-family: inherit;
         font-size: 12px;
         font-weight: 500;
-        line-height: 1.4;
+        line-height: 1;
         white-space: nowrap;
-        vertical-align: middle;
+        flex-shrink: 0;
+        align-self: center;
         cursor: pointer;
         transition: background 0.16s ease, border-color 0.16s ease, transform 0.1s ease;
       }
@@ -112,22 +115,48 @@
     return node.parentElement || document.body;
   }
 
-  function pickSingleActionRow(respNode) {
-    // Priority 1: Inline flex row directly containing the native Copy button
-    const copyBtn = respNode.querySelector(
-      "button[data-test-id='copy-button'], button[aria-label*='Copy' i], button[aria-label*='复制']"
-    );
-    if (copyBtn && copyBtn.parentElement) {
-      return copyBtn.parentElement;
+  function isHorizontalActionRow(el) {
+    if (!el || el.nodeType !== 1) {
+      return false;
     }
-    // Priority 2: Inner buttons container inside <message-actions>
-    const innerButtons = respNode.querySelector(
-      "message-actions .buttons-container-v2, message-actions [class*='buttons-container'], message-actions > div"
-    );
-    if (innerButtons) {
-      return innerButtons;
+    // Must contain multiple native action buttons (skipping single-icon Angular wrappers like <copy-button>)
+    const nativeButtons = el.querySelectorAll(`button:not([${BTN_ATTR}])`);
+    if (nativeButtons.length < 2) {
+      return false;
     }
-    // Priority 3: <message-actions> or footer fallback
+    const cs = window.getComputedStyle(el);
+    const isFlex = cs.display === "flex" || cs.display === "inline-flex";
+    const isRow = !cs.flexDirection || cs.flexDirection.startsWith("row");
+    return isFlex && isRow;
+  }
+
+  function pickRightmostToolbarRow(respNode) {
+    // Walk up from Copy / More / Thumb buttons until we hit the shared horizontal flex toolbar row,
+    // so appending places our button cleanly at the far right AFTER `...` without displacing any icon.
+    const anchorBtn = respNode.querySelector(
+      "message-actions button[data-test-id='copy-button'], " +
+        "message-actions button[aria-label*='Copy' i], " +
+        "message-actions button[aria-label*='复制'], " +
+        "message-actions button"
+    );
+    if (anchorBtn) {
+      let cur = anchorBtn.parentElement;
+      while (cur && cur !== respNode) {
+        if (isHorizontalActionRow(cur)) {
+          return cur;
+        }
+        cur = cur.parentElement;
+      }
+    }
+
+    // Fallback: explicit buttons container inside <message-actions>
+    const explicitRow = respNode.querySelector(
+      "message-actions .buttons-container-v2, message-actions [class*='buttons-container']"
+    );
+    if (explicitRow) {
+      return explicitRow;
+    }
+
     return respNode.querySelector("message-actions, .message-actions, .response-container-footer");
   }
 
@@ -186,7 +215,6 @@
   function scanAndInject() {
     try {
       injectStyles();
-      // Collect distinct response blocks so we NEVER inject more than 1 button per AI response
       const responseBlocks = new Set();
       document
         .querySelectorAll("model-response, [data-message-author-role='model'], .response-container")
@@ -202,18 +230,17 @@
         if (!respNode) {
           return;
         }
-        // Deduplicate: if a previous version or nested element injected >1 button, keep only 1
-        const existingBtns = respNode.querySelectorAll(`[${BTN_ATTR}]`);
-        if (existingBtns.length > 0) {
-          for (let i = 1; i < existingBtns.length; i += 1) {
-            existingBtns[i].remove();
-          }
-          return;
-        }
-        const targetRow = pickSingleActionRow(respNode);
+        const targetRow = pickRightmostToolbarRow(respNode);
         if (!targetRow) {
           return;
         }
+        const existingBtns = respNode.querySelectorAll(`[${BTN_ATTR}]`);
+        if (existingBtns.length === 1 && existingBtns[0].parentElement === targetRow) {
+          return;
+        }
+        // Remove any misplaced or duplicate button before appending at the right end of targetRow
+        existingBtns.forEach((b) => b.remove());
+
         respNode.setAttribute(HOST_MARK_ATTR, "1");
         const btn = createSendButton(() => extractMarkdownFromNode(respNode));
         targetRow.appendChild(btn);
