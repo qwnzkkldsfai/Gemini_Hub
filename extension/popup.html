@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gemini Hub</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <span class="logo">⚡</span>
+      <div>
+        <h1>Gemini Hub</h1>
+        <p id="statusText" class="subtitle">Checking daemon…</p>
+      </div>
+    </div>
+    <span id="statusDot" class="status-dot offline" title="Daemon connection status"></span>
+  </header>
+
+  <main class="container">
+    <div class="meta-bar">
+      <span id="unreadBadge" class="pill">Inbox: 0</span>
+      <a id="nowDocLink" class="doc-link hidden" href="#" target="_blank" rel="noopener noreferrer">
+        Open ⚡ Now Doc ↗
+      </a>
+    </div>
+
+    <label class="field-label" for="urlInput">Current Tab URL</label>
+    <input id="urlInput" class="text-input" type="url" placeholder="https://…" />
+
+    <label class="field-label" for="contentInput">Selected Context / AI Reply</label>
+    <textarea
+      id="contentInput"
+      class="textarea"
+      rows="5"
+      placeholder="Selected page text appears here automatically, or paste/type context for Antigravity…"
+    ></textarea>
+
+    <div class="row-2">
+      <div>
+        <label class="field-label" for="noteInput">Quick Note (Optional)</label>
+        <input id="noteInput" class="text-input" type="text" placeholder="e.g. Apply this to auth.py" />
+      </div>
+      <div>
+        <label class="field-label" for="workspaceInput">Workspace Hint</label>
+        <input id="workspaceInput" class="text-input" type="text" placeholder="Any workspace" />
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="sendBtn" class="btn btn-primary" type="button">⚡ Send to Hub</button>
+      <button id="recallBtn" class="btn btn-secondary" type="button" title="Withdraw latest unread note from inbox">
+        ↩ Recall
+      </button>
+    </div>
+
+    <p id="feedbackMsg" class="feedback" aria-live="polite"></p>
+
+    <details class="settings">
+      <summary>Daemon Settings</summary>
+      <label class="field-label" for="apiBaseInput">Daemon Endpoint</label>
+      <input id="apiBaseInput" class="text-input" type="url" value="http://127.0.0.1:18765" />
+      <button id="saveSettingsBtn" class="btn btn-small" type="button">Save Endpoint</button>
+    </details>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>

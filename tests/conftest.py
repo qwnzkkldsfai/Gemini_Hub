@@ -1,0 +1,29 @@
+"""Shared pytest fixtures ensuring complete isolation from real user directories."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def isolated_hub_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
+    """Redirect config, cache, and Antigravity hooks paths into tmp_path for every test."""
+    config_dir = tmp_path / "config"
+    cache_dir = tmp_path / "cache"
+    hooks_file = tmp_path / "dot_gemini" / "config" / "hooks.json"
+    hub_dir = tmp_path / "drive" / "GeminiHub"
+
+    monkeypatch.setenv("GEMINI_HUB_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("GEMINI_HUB_CACHE_DIR", str(cache_dir))
+    monkeypatch.setenv("GEMINI_HUB_HOOKS_FILE", str(hooks_file))
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    return {
+        "tmp": tmp_path,
+        "config_dir": config_dir,
+        "cache_dir": cache_dir,
+        "hooks_file": hooks_file,
+        "hub_dir": hub_dir,
+    }

@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "Gemini Hub Companion",
+  "version": "0.1.0",
+  "description": "One-click context bridge between Gemini in Chrome / Web and local Antigravity workspaces.",
+  "minimum_chrome_version": "114",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "contextMenus",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:18765/*",
+    "https://gemini.google.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Gemini Hub — Send Context to Antigravity",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://gemini.google.com/*"
+      ],
+      "js": [
+        "content_gemini.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "send-selection-to-hub": {
+      "suggested_key": {
+        "default": "Alt+Shift+S",
+        "mac": "Alt+Shift+S"
+      },
+      "description": "Send selected text & current tab URL to Gemini Hub inbox"
+    }
+  }
+}

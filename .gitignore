@@ -1,0 +1,50 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+wheels/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Testing & linting caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# Secrets, OAuth credentials & environment files (NEVER COMMIT)
+credentials.json
+client_secret*.json
+token.json
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+
+# Runtime state, local mirror & logs
+mirror/
+*.tmp
+*.tmp.*
+*.log
+
+# OS & IDE metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo

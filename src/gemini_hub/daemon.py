@@ -1,0 +1,461 @@
+"""Local loopback HTTP API daemon (127.0.0.1:18765), hotkey listener & Drive API poller."""
+
+from __future__ import annotations
+
+import hmac
+import json
+import threading
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+from urllib.parse import urlparse
+
+from gemini_hub import __version__
+from gemini_hub.config import HubConfig
+from gemini_hub.gdocs_writer import GDocsWhiteboardWriter, build_google_services
+from gemini_hub.i18n import t
+from gemini_hub.platform import HotkeyStatus, PlatformAdapter, get_platform_adapter
+from gemini_hub.storage import PureAPIBackend, RegistryManager, create_storage_backend
+
+MAX_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB max payload
+
+
+def is_origin_allowed(origin: str | None) -> bool:
+    """Allow local CLI (no Origin), browser extensions, and gemini.google.com; block random sites."""
+    if not origin:
+        return True
+    low = origin.strip().lower()
+    if low.startswith("chrome-extension://") or low.startswith("moz-extension://"):
+        return True
+    if low == "https://gemini.google.com":
+        return True
+    return False
+
+
+def is_extension_origin(origin: str | None) -> bool:
+    if not origin:
+        return False
+    low = origin.strip().lower()
+    return low.startswith("chrome-extension://") or low.startswith("moz-extension://")
+
+
+class GeminiHubHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer carrying daemon runtime state."""
+
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(
+        self,
+        server_address: tuple[str, int],
+        config: HubConfig,
+        adapter: PlatformAdapter | None = None,
+        drive_service: Any = None,
+    ) -> None:
+        self.hub_config = config
+        self.adapter = adapter or get_platform_adapter()
+        self.drive_service = drive_service
+        self.backend = create_storage_backend(config, drive_service=drive_service)
+        self.backend.ensure_layout()
+        self._lock = threading.Lock()
+        super().__init__(server_address, GeminiHubRequestHandler)
+
+
+class GeminiHubRequestHandler(BaseHTTPRequestHandler):
+    """REST handler for /api/v1/{health,handshake,inbox,recall,context}."""
+
+    server: GeminiHubHTTPServer  # type: ignore[assignment]
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        # Silence default stderr access logs to keep daemon quiet
+        return
+
+    def _cors_headers(self) -> dict[str, str]:
+        origin = self.headers.get("Origin")
+        if origin and is_origin_allowed(origin):
+            return {
+                "Access-Control-Allow-Origin": origin,
+                "Vary": "Origin",
+                "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+                "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Gemini-Hub-Token, X-Gemini-Hub-Client",
+                "Access-Control-Max-Age": "3600",
+            }
+        return {}
+
+    def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        for k, v in self._cors_headers().items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _check_origin(self) -> bool:
+        origin = self.headers.get("Origin")
+        if not is_origin_allowed(origin):
+            self._send_json(
+                HTTPStatus.FORBIDDEN,
+                {"ok": False, "error": "Origin not allowed"},
+            )
+            return False
+        return True
+
+    def _extract_token(self) -> str:
+        auth = self.headers.get("Authorization", "").strip()
+        if auth.lower().startswith("bearer "):
+            return auth[7:].strip()
+        return self.headers.get("X-Gemini-Hub-Token", "").strip()
+
+    def _require_auth(self) -> bool:
+        provided = self._extract_token()
+        expected = self.server.hub_config.auth_token
+        if not provided or not hmac.compare_digest(provided, expected):
+            self._send_json(
+                HTTPStatus.UNAUTHORIZED,
+                {"ok": False, "error": "Unauthorized: missing or invalid token"},
+            )
+            return False
+        return True
+
+    def _read_json_body(self) -> dict[str, Any] | None:
+        length_str = self.headers.get("Content-Length", "0")
+        try:
+            length = int(length_str)
+        except ValueError:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Invalid Content-Length"})
+            return None
+
+        if length < 0 or length > MAX_BODY_BYTES:
+            self._send_json(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                {"ok": False, "error": "Payload too large"},
+            )
+            return None
+
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+            if not isinstance(parsed, dict):
+                raise ValueError("JSON root must be object")
+            return parsed
+        except Exception:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Invalid JSON body"})
+            return None
+
+    def do_OPTIONS(self) -> None:
+        if not self._check_origin():
+            return
+        self.send_response(HTTPStatus.NO_CONTENT)
+        for k, v in self._cors_headers().items():
+            self.send_header(k, v)
+        self.end_headers()
+
+    def do_GET(self) -> None:
+        if not self._check_origin():
+            return
+        route = urlparse(self.path).path.rstrip("/")
+        cfg = self.server.hub_config
+        backend = self.server.backend
+
+        if route == "/api/v1/health":
+            reg = RegistryManager(backend.state_dir).load()
+            unread = len(backend.list_unread_notes())
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "status": "ok",
+                    "version": __version__,
+                    "device_name": cfg.device_name,
+                    "language": cfg.language,
+                    "storage_mode": backend.mode_name,
+                    "unread_count": unread,
+                    "now_doc_url": reg.now_doc_url,
+                    "now_doc_title": reg.now_doc_title or t("now_doc_title", lang=cfg.language),
+                },
+            )
+            return
+
+        if route == "/api/v1/context":
+            if not self._require_auth():
+                return
+            reg = RegistryManager(backend.state_dir).load()
+            writer = GDocsWhiteboardWriter(
+                state_dir=backend.state_dir,
+                rolling_window_size=cfg.rolling_window_size,
+                lang=cfg.language,
+            )
+            entries = [e.to_dict() for e in writer.load_window_entries("__now__")]
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "now_doc_url": reg.now_doc_url,
+                    "entries": entries,
+                },
+            )
+            return
+
+        self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found"})
+
+    def do_POST(self) -> None:
+        if not self._check_origin():
+            return
+        route = urlparse(self.path).path.rstrip("/")
+        cfg = self.server.hub_config
+        backend = self.server.backend
+
+        if route == "/api/v1/handshake":
+            origin = self.headers.get("Origin")
+            client_hdr = self.headers.get("X-Gemini-Hub-Client", "")
+            # Only trusted browser extensions (chrome-extension:// / moz-extension://)
+            # or already-authenticated local clients can perform automatic token handshake.
+            if not (is_extension_origin(origin) and client_hdr == "mv3-extension"):
+                if not self._require_auth():
+                    return
+            reg = RegistryManager(backend.state_dir).load()
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "token": cfg.auth_token,
+                    "device_name": cfg.device_name,
+                    "language": cfg.language,
+                    "now_doc_url": reg.now_doc_url,
+                },
+            )
+            return
+
+        if route == "/api/v1/inbox":
+            if not self._require_auth():
+                return
+            body = self._read_json_body()
+            if body is None:
+                return
+
+            content = str(body.get("content") or "").strip()
+            user_note = str(body.get("note") or "").strip()
+            page_title = str(body.get("title") or "").strip()
+            source_url = str(body.get("source_url") or body.get("url") or "").strip()
+            surface = str(body.get("source_surface") or "chrome_extension").strip()
+            workspace_hint = str(body.get("workspace_hint") or "").strip()
+
+            sections: list[str] = []
+            if page_title:
+                sections.append(f"### {page_title}")
+            if user_note:
+                sections.append(f"> {user_note}")
+            if content:
+                sections.append(content)
+            combined = "\n\n".join(sections).strip()
+
+            if not combined:
+                self._send_json(
+                    HTTPStatus.BAD_REQUEST,
+                    {"ok": False, "error": "Note content must not be empty"},
+                )
+                return
+
+            with self.server._lock:
+                note = backend.push_note(
+                    combined,
+                    source_device=cfg.device_name,
+                    source_surface=surface,
+                    source_url=source_url,
+                    workspace_hint=workspace_hint,
+                )
+                unread = len(backend.list_unread_notes())
+
+            if cfg.notifications_enabled:
+                self.server.adapter.notify(
+                    t("notify_pushed_title", lang=cfg.language),
+                    t("notify_pushed_body", lang=cfg.language, chars=len(note.content)),
+                )
+
+            self._send_json(
+                HTTPStatus.CREATED,
+                {
+                    "ok": True,
+                    "note": {
+                        "id": note.note_id,
+                        "created_at": note.created_at,
+                        "chars": len(note.content),
+                    },
+                    "unread_count": unread,
+                },
+            )
+            return
+
+        if route == "/api/v1/recall":
+            if not self._require_auth():
+                return
+            with self.server._lock:
+                recalled = backend.recall_latest_note()
+                unread = len(backend.list_unread_notes())
+
+            if recalled is None:
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"ok": True, "recalled": False, "note": None, "unread_count": unread},
+                )
+                return
+
+            if cfg.notifications_enabled:
+                self.server.adapter.notify(
+                    t("notify_pushed_title", lang=cfg.language),
+                    t("notify_recalled_body", lang=cfg.language),
+                )
+
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "recalled": True,
+                    "note": {
+                        "id": recalled.note_id,
+                        "created_at": recalled.created_at,
+                        "source_url": recalled.source_url,
+                        "workspace_hint": recalled.workspace_hint,
+                        "content": recalled.content,
+                    },
+                    "unread_count": unread,
+                },
+            )
+            return
+
+        self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found"})
+
+
+class GeminiHubDaemon:
+    """Lifecycle wrapper managing HTTP server, hotkey listener, and PureAPIBackend poller."""
+
+    def __init__(
+        self,
+        config: HubConfig,
+        host: str | None = None,
+        port: int | None = None,
+        adapter: PlatformAdapter | None = None,
+        drive_service: Any = None,
+        enable_hotkey: bool = True,
+        enable_poll: bool = True,
+    ) -> None:
+        self.config = config
+        self.host = host or config.daemon_host
+        self.port = port if port is not None else config.daemon_port
+        self.adapter = adapter or get_platform_adapter()
+        self.enable_hotkey = enable_hotkey
+        self.enable_poll = enable_poll
+
+        if drive_service is None and config.storage_mode == "pure_api" and config.token_path.is_file():
+            try:
+                drive_service, _ = build_google_services(config, interactive=False)
+            except Exception:
+                drive_service = None
+
+        self.httpd = GeminiHubHTTPServer(
+            (self.host, self.port),
+            config=config,
+            adapter=self.adapter,
+            drive_service=drive_service,
+        )
+        self.bound_port = int(self.httpd.server_address[1])
+        self._stop_event = threading.Event()
+        self._http_thread: threading.Thread | None = None
+        self._poll_thread: threading.Thread | None = None
+        self.hotkey_status: HotkeyStatus | None = None
+
+    def _on_global_hotkey(self) -> None:
+        clip = self.adapter.get_clipboard_text().strip()
+        if not clip:
+            return
+        with self.httpd._lock:
+            note = self.httpd.backend.push_note(
+                clip,
+                source_device=self.config.device_name,
+                source_surface="clipboard_hotkey",
+            )
+        if self.config.notifications_enabled:
+            self.adapter.notify(
+                t("notify_pushed_title", lang=self.config.language),
+                t("notify_pushed_body", lang=self.config.language, chars=len(note.content)),
+            )
+
+    def _poll_loop(self) -> None:
+        backend = self.httpd.backend
+        if not isinstance(backend, PureAPIBackend):
+            return
+        while not self._stop_event.is_set():
+            try:
+                with self.httpd._lock:
+                    backend.sync_from_remote()
+            except Exception:
+                pass
+            self._stop_event.wait(self.config.poll_interval_seconds)
+
+    def start_background(self) -> None:
+        """Start daemon threads in non-blocking mode (ideal for embedding and tests)."""
+        if self.enable_hotkey:
+            self.hotkey_status = self.adapter.start_hotkey_listener(
+                self.config.hotkey,
+                self._on_global_hotkey,
+                lang=self.config.language,
+            )
+        if self.enable_poll and isinstance(self.httpd.backend, PureAPIBackend):
+            self._poll_thread = threading.Thread(target=self._poll_loop, daemon=True)
+            self._poll_thread.start()
+
+        self._http_thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self._http_thread.start()
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self.hotkey_status is not None:
+            self.hotkey_status.stop()
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        if self._http_thread is not None:
+            self._http_thread.join(timeout=3)
+        if self._poll_thread is not None:
+            self._poll_thread.join(timeout=2)
+
+
+def run_daemon_blocking(
+    config: HubConfig,
+    *,
+    host: str = "127.0.0.1",
+    port: int = 18765,
+    enable_hotkey: bool = True,
+    enable_poll: bool = True,
+) -> int:
+    daemon = GeminiHubDaemon(
+        config,
+        host=host,
+        port=port,
+        enable_hotkey=enable_hotkey,
+        enable_poll=enable_poll,
+    )
+    print(f"Gemini Hub daemon listening on http://{host}:{daemon.bound_port}")
+    if enable_hotkey:
+        daemon.hotkey_status = daemon.adapter.start_hotkey_listener(
+            config.hotkey,
+            daemon._on_global_hotkey,
+            lang=config.language,
+        )
+        if daemon.hotkey_status.active:
+            print(f"Global hotkey active: {daemon.hotkey_status.hotkey}")
+        elif daemon.hotkey_status.guidance:
+            print(f"Hotkey note: {daemon.hotkey_status.guidance}")
+
+    if enable_poll and isinstance(daemon.httpd.backend, PureAPIBackend):
+        daemon._poll_thread = threading.Thread(target=daemon._poll_loop, daemon=True)
+        daemon._poll_thread.start()
+
+    try:
+        daemon.httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down Gemini Hub daemon...")
+    finally:
+        daemon.stop()
+    return 0
