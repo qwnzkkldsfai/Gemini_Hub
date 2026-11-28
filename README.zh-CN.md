@@ -148,9 +148,9 @@ gemini-hub init --lang zh-CN
    - 回到 **Antigravity** 直接输入“按刚才讨论的方案改” → Hook 在 `< 50ms` 内自动将纸条注入上下文并归档！
 
 ### 安装 Chrome / Edge / Brave 伴侣扩展（Manifest V3）
-1. 启动本地守护进程（或执行 `gemini-hub service install` 配置开机无感自启）：
+1. 一键在后台无窗口启动本地守护进程（启动后立即交还命令行，可直接关掉终端；或执行 `gemini-hub service install` 配置开机自启）：
    ```bash
-   gemini-hub daemon
+   gemini-hub daemon          # 自动转入后台无窗口运行（支持 start / stop / restart / status）
    ```
 2. 浏览器地址栏打开 `chrome://extensions`，开启右上角 **开发者模式（Developer mode）**，点击 **加载已解压的扩展程序（Load unpacked）**，选择本仓库下的 [`extension/`](./extension) 目录。
 3. 刷新 `https://gemini.google.com` 即可看到自适应深浅色主题的 **「⚡ 投递到 Hub」** 按钮；点击浏览器工具栏 ⚡ 图标还可附加备注、指定目标工程，或点击 **「↩ Recall」** 一键撤回刚投递的未读纸条重新编辑！

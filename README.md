@@ -145,9 +145,9 @@ This wizard configures your preferred language (`en` / `zh-CN`), detects your st
 3. From now on, whenever you step away from Antigravity or open Gemini Chrome Sidebar alongside documentation, type `@Google Docs ⚡ Gemini Hub - Now` (or open your `now` Gem) for **instant zero-indexing-lag context**!
 
 ### Install the Chrome / Edge / Brave Companion Extension (Manifest V3)
-1. Start the local daemon (or enable login autostart via `gemini-hub service install`):
+1. Start the local daemon in the background (detaches invisibly and returns your shell prompt immediately; or run `gemini-hub service install` for login autostart):
    ```bash
-   gemini-hub daemon
+   gemini-hub daemon          # Supports: start (default) | stop | restart | status | --foreground
    ```
 2. Open `chrome://extensions`, toggle **Developer mode** ON (top right), click **Load unpacked**, and select the [`extension/`](./extension) folder in this repository.
 3. Refresh `https://gemini.google.com`:

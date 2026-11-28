@@ -4,9 +4,16 @@ from __future__ import annotations
 
 import hmac
 import json
+import os
+import signal
+import sys
 import threading
+import time
+import urllib.error
+import urllib.request
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -167,6 +174,7 @@ class GeminiHubRequestHandler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "status": "ok",
+                    "pid": os.getpid(),
                     "version": __version__,
                     "device_name": cfg.device_name,
                     "language": cfg.language,
@@ -325,6 +333,17 @@ class GeminiHubRequestHandler(BaseHTTPRequestHandler):
             )
             return
 
+        if route == "/api/v1/shutdown":
+            # Disallow browser origins from shutting down the local daemon
+            if self.headers.get("Origin"):
+                self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "Shutdown from browser forbidden"})
+                return
+            if not self._require_auth():
+                return
+            self._send_json(HTTPStatus.OK, {"ok": True, "status": "stopping", "pid": os.getpid()})
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+            return
+
         self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found"})
 
 
@@ -459,3 +478,135 @@ def run_daemon_blocking(
     finally:
         daemon.stop()
     return 0
+
+
+def probe_running_daemon(
+    host: str = "127.0.0.1", port: int = 18765, timeout: float = 0.8
+) -> dict[str, Any] | None:
+    """Return health payload dict if daemon is reachable on host:port, else None."""
+    url = f"http://{host}:{port}/api/v1/health"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            if resp.status == 200:
+                data = json.loads(resp.read().decode("utf-8") or "{}")
+                if isinstance(data, dict) and data.get("ok"):
+                    return data
+    except Exception:
+        pass
+    return None
+
+
+def stop_running_daemon(
+    config: HubConfig,
+    *,
+    host: str | None = None,
+    port: int | None = None,
+) -> bool:
+    """Gracefully stop a background daemon via authenticated /api/v1/shutdown (with PID fallback)."""
+    target_host = host or config.daemon_host
+    target_port = int(port if port is not None else config.daemon_port)
+    pid_file = config.cache_dir / "daemon.pid"
+
+    health = probe_running_daemon(target_host, target_port)
+    if health is None:
+        pid_file.unlink(missing_ok=True)
+        return False
+
+    target_pid = health.get("pid")
+    shutdown_url = f"http://{target_host}:{target_port}/api/v1/shutdown"
+    req = urllib.request.Request(
+        shutdown_url,
+        data=b"{}",
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {config.auth_token}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=2.0):
+            pass
+    except Exception:
+        pass
+
+    for _ in range(20):
+        if probe_running_daemon(target_host, target_port, timeout=0.3) is None:
+            pid_file.unlink(missing_ok=True)
+            return True
+        time.sleep(0.1)
+
+    if isinstance(target_pid, int) and target_pid > 0:
+        try:
+            os.kill(target_pid, signal.SIGTERM)
+        except Exception:
+            pass
+    pid_file.unlink(missing_ok=True)
+    return probe_running_daemon(target_host, target_port, timeout=0.3) is None
+
+
+def start_daemon_detached(
+    config: HubConfig,
+    *,
+    host: str | None = None,
+    port: int | None = None,
+    enable_hotkey: bool = True,
+    enable_poll: bool = True,
+) -> dict[str, Any]:
+    """Spawn the daemon invisibly in the background (no console window) and wait until healthy."""
+    import subprocess
+
+    target_host = host or config.daemon_host
+    target_port = int(port if port is not None else config.daemon_port)
+
+    existing = probe_running_daemon(target_host, target_port)
+    if existing is not None:
+        return {"already_running": True, "log_path": str(config.log_dir / "daemon.log"), **existing}
+
+    config.log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = config.log_dir / "daemon.log"
+    pid_file = config.cache_dir / "daemon.pid"
+
+    py_exe = Path(sys.executable)
+    if os.name == "nt":
+        pyw = py_exe.with_name("pythonw.exe")
+        if pyw.is_file():
+            py_exe = pyw
+
+    cmd = [
+        str(py_exe),
+        "-m",
+        "gemini_hub.cli",
+        "daemon",
+        "run",
+        "--host",
+        target_host,
+        "--port",
+        str(target_port),
+    ]
+    if not enable_hotkey:
+        cmd.append("--no-hotkey")
+    if not enable_poll:
+        cmd.append("--no-poll")
+
+    adapter = get_platform_adapter()
+    popen_kwargs = adapter.build_background_popen_kwargs()
+    log_fh = open(log_path, "a", encoding="utf-8")
+    try:
+        popen_kwargs["stdout"] = log_fh
+        popen_kwargs["stderr"] = log_fh
+        proc = subprocess.Popen(cmd, **popen_kwargs)
+    finally:
+        log_fh.close()
+
+    pid_file.parent.mkdir(parents=True, exist_ok=True)
+    pid_file.write_text(str(proc.pid), encoding="utf-8")
+
+    for _ in range(25):
+        health = probe_running_daemon(target_host, target_port, timeout=0.4)
+        if health is not None:
+            return {"already_running": False, "log_path": str(log_path), **health}
+        if proc.poll() is not None:
+            break
+        time.sleep(0.12)
+
+    raise RuntimeError(f"Daemon failed to start on {target_host}:{target_port}. Check log: {log_path}")

@@ -230,3 +230,46 @@ def test_mcp_server_jsonrpc_tools_roundtrip(isolated_hub_env: dict[str, Path]) -
 
     with pytest.raises(ValueError, match="Unknown MCP tool"):
         mcp.call_tool("non_existent_tool", {})
+
+
+def test_daemon_authenticated_shutdown_and_browser_origin_block(
+    isolated_hub_env: dict[str, Path],
+) -> None:
+    from gemini_hub.daemon import GeminiHubDaemon, probe_running_daemon, stop_running_daemon
+
+    hub_dir = isolated_hub_env["hub_dir"]
+    cfg = HubConfig(
+        language="zh-CN",
+        storage_mode="local_sync",
+        hub_dir=str(hub_dir),
+        notifications_enabled=False,
+    )
+    cfg.save()
+
+    daemon = GeminiHubDaemon(cfg, host="127.0.0.1", port=0, enable_hotkey=False, enable_poll=False)
+    daemon.start_background()
+    port = daemon.bound_port
+    base_url = f"http://127.0.0.1:{port}"
+
+    try:
+        health = probe_running_daemon("127.0.0.1", port)
+        assert health is not None and isinstance(health["pid"], int)
+
+        # Browser/extension Origin cannot trigger /api/v1/shutdown even with token
+        code_forbid, _, _ = _http_request(
+            f"{base_url}/api/v1/shutdown",
+            method="POST",
+            body={},
+            headers={
+                "Origin": "chrome-extension://abcdefghijklmnop",
+                "Authorization": f"Bearer {cfg.auth_token}",
+            },
+        )
+        assert code_forbid == 403
+
+        # Local CLI stop_running_daemon shuts it down cleanly
+        assert stop_running_daemon(cfg, host="127.0.0.1", port=port) is True
+        assert probe_running_daemon("127.0.0.1", port, timeout=0.2) is None
+    finally:
+        daemon.stop()
+

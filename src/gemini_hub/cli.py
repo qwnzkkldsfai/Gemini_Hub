@@ -387,7 +387,9 @@ def _cmd_auth(ns: object) -> int:
         backend.sync_registry()
 
     print(t("init_done", lang=cfg.language))
-    print(f"  {reg.now_doc_url}")
+    print(f"  {reg.now_doc_url}\n")
+    doc_title = reg.now_doc_title or t("now_doc_title", lang=cfg.language)
+    print(t("init_skill_tip", lang=cfg.language, title=doc_title, url=reg.now_doc_url))
     return 0
 
 
@@ -497,7 +499,7 @@ def _cmd_service(ns: object) -> int:
     adapter = get_platform_adapter()
     action = getattr(ns, "service_action", "print")
     dry_run = bool(getattr(ns, "dry_run", False))
-    exe_args = [_resolve_self_executable(), "daemon"]
+    exe_args = [_resolve_self_executable(), "daemon", "run"]
 
     if action == "print":
         path, content = adapter.render_service_definition(exe_args)
@@ -599,36 +601,121 @@ def _cmd_init(ns: object) -> int:
     if not getattr(ns, "skip_service", False) and not non_interactive:
         ans_svc = input("Install background daemon on login? [Y/n]: ").strip().lower()
         if ans_svc in ("", "y", "yes"):
-            svc_res = adapter.install_autostart_service([exe_path, "daemon"])
+            svc_res = adapter.install_autostart_service([exe_path, "daemon", "run"])
             print(f"  [4/4] {svc_res.message}")
         else:
             print("  [4/4] Skipped autostart service (install anytime via `gemini-hub service install`).")
     else:
         print("  [4/4] Autostart ready (`gemini-hub service install` to enable on login).")
 
-    doc_title = reg.now_doc_title or t("now_doc_title", lang=cfg.language)
-    doc_url = reg.now_doc_url or "https://docs.google.com/document/d/<run-gemini-hub-auth-first>/edit"
-    print(f"\n{t('init_done', lang=cfg.language)}\n  {doc_url}\n")
-    print(t("init_skill_tip", lang=cfg.language, title=doc_title, url=doc_url))
+    if reg.now_doc_url:
+        doc_title = reg.now_doc_title or t("now_doc_title", lang=cfg.language)
+        print(f"\n{t('init_done', lang=cfg.language)}\n  {reg.now_doc_url}\n")
+        print(t("init_skill_tip", lang=cfg.language, title=doc_title, url=reg.now_doc_url))
+    elif cfg.language == "zh-CN":
+        print(
+            "\n本地初始化已完成！下一步只需把从 Google Cloud Console 下载的 OAuth JSON 放入系统「下载 (Downloads)」文件夹，\n"
+            "然后直接运行：\n"
+            "  gemini-hub auth\n"
+            "即可自动生成并打印《⚡ 刚刚 (Gemini Hub Now)》专属云端白板链接。"
+        )
+    else:
+        print(
+            "\nLocal setup complete! Next, download your Google Cloud Desktop OAuth JSON into ~/Downloads and run:\n"
+            "  gemini-hub auth\n"
+            "to create and print your dedicated '⚡ Gemini Hub - Now' Google Doc URL."
+        )
     return 0
 
 
 def _cmd_daemon(ns: object) -> int:
     from gemini_hub.config import HubConfig
-    from gemini_hub.daemon import run_daemon_blocking
+    from gemini_hub.daemon import (
+        probe_running_daemon,
+        run_daemon_blocking,
+        start_daemon_detached,
+        stop_running_daemon,
+    )
 
     cfg = HubConfig.load()
     host = getattr(ns, "host", None) or cfg.daemon_host
     port = int(getattr(ns, "port", None) or cfg.daemon_port)
     enable_hotkey = not bool(getattr(ns, "no_hotkey", False))
     enable_poll = not bool(getattr(ns, "no_poll", False))
-    return run_daemon_blocking(
-        cfg,
-        host=host,
-        port=port,
-        enable_hotkey=enable_hotkey,
-        enable_poll=enable_poll,
-    )
+    foreground = bool(getattr(ns, "foreground", False))
+    action = getattr(ns, "daemon_action", None)
+
+    # Default: interactive terminal auto-detaches into windowless background (`start`),
+    # while non-TTY service supervisors (`systemd`, `LaunchAgent`, `pythonw`) or `--foreground` run inline.
+    if action is None:
+        action = "run" if (foreground or not sys.stdin.isatty()) else "start"
+    elif foreground and action == "start":
+        action = "run"
+
+    if action == "run":
+        return run_daemon_blocking(
+            cfg,
+            host=host,
+            port=port,
+            enable_hotkey=enable_hotkey,
+            enable_poll=enable_poll,
+        )
+
+    if action == "stop":
+        stopped = stop_running_daemon(cfg, host=host, port=port)
+        if cfg.language == "zh-CN":
+            print("✓ 守护进程已停止。" if stopped else "守护进程当前未运行。")
+        else:
+            print("✓ Daemon stopped." if stopped else "Daemon is not running.")
+        return 0
+
+    if action == "status":
+        health = probe_running_daemon(host, port)
+        if health is None:
+            if cfg.language == "zh-CN":
+                print(f"[OFFLINE] 守护进程未运行 (http://{host}:{port})。可执行 `gemini-hub daemon` 后台启动。")
+            else:
+                print(f"[OFFLINE] Daemon not running on http://{host}:{port}. Run `gemini-hub daemon` to start.")
+            return 1
+        print(
+            f"[ONLINE] pid={health.get('pid')} url=http://{host}:{port} "
+            f"mode={health.get('storage_mode')} inbox={health.get('unread_count')}"
+        )
+        return 0
+
+    if action == "restart":
+        stop_running_daemon(cfg, host=host, port=port)
+        action = "start"
+
+    if action == "start":
+        info = start_daemon_detached(
+            cfg,
+            host=host,
+            port=port,
+            enable_hotkey=enable_hotkey,
+            enable_poll=enable_poll,
+        )
+        pid = info.get("pid")
+        log_p = info.get("log_path")
+        if cfg.language == "zh-CN":
+            state_str = "已在后台运行中" if info.get("already_running") else "已在后台无窗口启动"
+            print(
+                f"✓ Gemini Hub 守护进程{state_str} (PID: {pid})\n"
+                f"  监听地址: http://{host}:{port}  |  全局热键: {cfg.hotkey}\n"
+                f"  日志文件: {log_p}\n"
+                "  当前终端可继续操作或直接关闭！（查看状态: `gemini-hub daemon status` | 停止: `gemini-hub daemon stop`）"
+            )
+        else:
+            state_str = "already running" if info.get("already_running") else "started in background"
+            print(
+                f"✓ Gemini Hub daemon {state_str} (PID: {pid})\n"
+                f"  Listening: http://{host}:{port}  |  Hotkey: {cfg.hotkey}\n"
+                f"  Log file:  {log_p}\n"
+                "  You may safely close this terminal! (`gemini-hub daemon status` | `gemini-hub daemon stop`)"
+            )
+        return 0
+
+    return 1
 
 
 def _cmd_mcp(_ns: object) -> int:
@@ -709,7 +796,15 @@ def _main_full(args: list[str]) -> int:
     p_svc.set_defaults(func=_cmd_service)
 
     # daemon
-    p_daemon = sub.add_parser("daemon", help="Run local HTTP API (127.0.0.1:18765), hotkey & Drive poller")
+    p_daemon = sub.add_parser("daemon", help="Manage background daemon (start/stop/restart/status/run)")
+    p_daemon.add_argument(
+        "daemon_action",
+        choices=["start", "stop", "restart", "status", "run"],
+        nargs="?",
+        default=None,
+        help="Lifecycle action (defaults to detached background `start` in interactive terminals)",
+    )
+    p_daemon.add_argument("--foreground", "-f", action="store_true", help="Run in foreground instead of detaching")
     p_daemon.add_argument("--host", help="Bind host (default: 127.0.0.1)")
     p_daemon.add_argument("--port", type=int, help="Bind port (default: 18765)")
     p_daemon.add_argument("--no-hotkey", action="store_true", help="Disable global hotkey listener")
