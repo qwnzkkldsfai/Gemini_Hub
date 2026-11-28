@@ -645,10 +645,9 @@ def _cmd_daemon(ns: object) -> int:
     foreground = bool(getattr(ns, "foreground", False))
     action = getattr(ns, "daemon_action", None)
 
-    # Default: interactive terminal auto-detaches into windowless background (`start`),
-    # while non-TTY service supervisors (`systemd`, `LaunchAgent`, `pythonw`) or `--foreground` run inline.
+    # Default: `gemini-hub daemon` always detaches invisibly (`start`) unless `--foreground` or `run` is given.
     if action is None:
-        action = "run" if (foreground or not sys.stdin.isatty()) else "start"
+        action = "run" if foreground else "start"
     elif foreground and action == "start":
         action = "run"
 
