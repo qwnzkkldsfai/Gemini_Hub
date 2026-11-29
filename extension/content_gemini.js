@@ -14,6 +14,8 @@
         sent: "✓ 已送达 Antigravity",
         failed: "⚠ 守护进程未启动",
         fabTitle: "将该条 Gemini 回复投递至本地 Antigravity 收件箱",
+        slashHint: "⚡ 按 Tab 将 /hub 本地秒级展开为最新 Antigravity 进展（或直接回车走云端规则）",
+        slashEmpty: "⚠ 本地暂无已同步进展（可先在 Antigravity 完成一轮对话）",
       }
     : {
         send: "⚡ Send to Hub",
@@ -21,6 +23,8 @@
         sent: "✓ Sent to Antigravity",
         failed: "⚠ Daemon offline",
         fabTitle: "Send this Gemini response to local Antigravity inbox",
+        slashHint: "⚡ Press Tab to expand /hub locally (0ms), or press Enter for cloud rule",
+        slashEmpty: "⚠ No synced Antigravity context yet",
       };
 
   function injectStyles() {
@@ -75,6 +79,28 @@
         .ghub-inline-btn:hover {
           background: rgba(138, 180, 248, 0.24);
         }
+      }
+      .ghub-slash-toast {
+        position: fixed;
+        bottom: 96px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 99999;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 14px;
+        border-radius: 999px;
+        border: 1px solid rgba(37, 99, 235, 0.45);
+        background: rgba(15, 23, 42, 0.9);
+        color: #f8fafc;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+      }
+      .ghub-slash-toast.hidden {
+        display: none;
       }
     `;
     (document.head || document.documentElement).appendChild(style);
@@ -300,6 +326,130 @@
       scanAndInject();
     });
   });
+
+  // `/hub` zero-latency local expander inside Gemini prompt input box (`Tab` or click chip)
+  let slashToastEl = null;
+
+  function formatContextBlock(entries) {
+    if (!entries || entries.length === 0) {
+      return "";
+    }
+    const latest = entries[0];
+    const lines = [
+      `[Antigravity Context — ${latest.workspace_name} @ ${latest.timestamp}]`,
+    ];
+    if (latest.user_goal) {
+      lines.push(`Goal: ${latest.user_goal}`);
+    }
+    if (latest.modified_files && latest.modified_files.length) {
+      lines.push(`Files: ${latest.modified_files.join(", ")}`);
+    }
+    if (latest.summary_points && latest.summary_points.length) {
+      lines.push(`Progress: ${latest.summary_points.join(" | ")}`);
+    }
+    if (latest.focus_points && latest.focus_points.length) {
+      lines.push(`Focus: ${latest.focus_points.join(" | ")}`);
+    }
+    return lines.join("\n") + "\n\n";
+  }
+
+  function findActiveEditor() {
+    const active = document.activeElement;
+    if (active && (active.isContentEditable || active.tagName === "TEXTAREA")) {
+      return active;
+    }
+    return document.querySelector(
+      "rich-textarea [contenteditable='true'], div.ql-editor[contenteditable='true'], [role='textbox'][contenteditable='true']"
+    );
+  }
+
+  function ensureSlashToast() {
+    if (slashToastEl) {
+      return slashToastEl;
+    }
+    slashToastEl = document.createElement("div");
+    slashToastEl.className = "ghub-slash-toast hidden";
+    slashToastEl.textContent = LABELS.slashHint;
+    slashToastEl.addEventListener("mousedown", (ev) => {
+      ev.preventDefault();
+      expandSlashHubInEditor();
+    });
+    (document.body || document.documentElement).appendChild(slashToastEl);
+    return slashToastEl;
+  }
+
+  async function expandSlashHubInEditor() {
+    const editor = findActiveEditor();
+    if (!editor) {
+      return false;
+    }
+    const res = await chrome.runtime.sendMessage({ type: "GHUB_GET_CONTEXT" });
+    if (!res || !res.ok || !res.entries || res.entries.length === 0) {
+      const toast = ensureSlashToast();
+      toast.textContent = LABELS.slashEmpty;
+      setTimeout(() => toast.classList.add("hidden"), 2000);
+      return false;
+    }
+    const block = formatContextBlock(res.entries);
+    const currentText = (editor.innerText || editor.value || "").replace(/(^|\s)\/hub(\s|$)/i, "$1");
+    const nextText = `${block}${currentText.trimStart()}`;
+
+    editor.focus();
+    if (editor.tagName === "TEXTAREA") {
+      editor.value = nextText;
+      editor.dispatchEvent(new Event("input", { bubbles: true }));
+    } else {
+      // Preserve Undo stack & Angular Quill state via execCommand fallback to textContent
+      document.execCommand("selectAll", false, null);
+      if (!document.execCommand("insertText", false, nextText)) {
+        editor.textContent = nextText;
+        editor.dispatchEvent(new InputEvent("input", { bubbles: true, data: nextText }));
+      }
+    }
+    if (slashToastEl) {
+      slashToastEl.classList.add("hidden");
+    }
+    return true;
+  }
+
+  document.addEventListener(
+    "input",
+    () => {
+      const editor = findActiveEditor();
+      if (!editor) {
+        return;
+      }
+      const txt = editor.innerText || editor.value || "";
+      const toast = ensureSlashToast();
+      if (/(^|\s)\/hub(\s|$)/i.test(txt)) {
+        toast.textContent = LABELS.slashHint;
+        toast.classList.remove("hidden");
+      } else {
+        toast.classList.add("hidden");
+      }
+    },
+    true
+  );
+
+  document.addEventListener(
+    "keydown",
+    (ev) => {
+      if (ev.key !== "Tab" || !slashToastEl || slashToastEl.classList.contains("hidden")) {
+        return;
+      }
+      const editor = findActiveEditor();
+      if (!editor) {
+        return;
+      }
+      const txt = editor.innerText || editor.value || "";
+      if (/(^|\s)\/hub(\s|$)/i.test(txt)) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        expandSlashHubInEditor();
+      }
+    },
+    true
+  );
 
   if (document.body) {
     scanAndInject();

@@ -145,17 +145,20 @@ gemini-hub init --lang zh-CN
 
 ---
 
-## 四、 绑定 Gemini `/now` 技能与日常最丝滑工作流
+## 四、 10 秒绑定全端通用 `/hub` 指令（网页端 + Desktop + 浏览器边栏三端丝滑互通）
 
-### 10 秒绑定 `/now` 技能
-1. 复制 `gemini-hub init` 或 `gemini-hub auth` 输出的「⚡ 刚刚 (Gemini Hub Now)」Google Doc 链接。
-2. 在 **Gemini 网页版或桌面端**创建一个常用 **Gem**（或在 Saved Info / 提示词指令中保存）：
-   > *“每当我输入 `/now` 时，请先通过 `@Google Docs` 读取《⚡ 刚刚 (Gemini Hub Now)》中的「🟢 最新交接摘要」，直接基于我刚刚在 Antigravity 中的代码改动与待讨论焦点继续分析和方案推演。”*
-3. **日常丝滑闭环**：
-   - 在 **Antigravity** 写完一轮代码停手 → 后台静默更新固定白板；
-   - 切到 **Gemini 边栏 / 桌面端** 查阅网页资料或推演架构 → 输入 `/now`（或 `@Google Docs ⚡ 刚刚`）**零延迟秒读**最新进展；
-   - 讨论出满意结论或代码片段 → 点击 Gemini 回复底部的 **「⚡ 投递到 Hub」** 按钮（或按 `Alt+Shift+S`）；
-   - 回到 **Antigravity** 直接输入“按刚才讨论的方案改” → Hook 在 `< 50ms` 内自动将纸条注入上下文并归档！
+不想每次手动点 `+ → 从云端硬盘添加 → 翻目录选文件`？只需执行一行命令，10 秒永久绑定 **`/hub`** 快捷指令：
+
+```bash
+gemini-hub skill
+```
+
+该命令会自动将调优好的 `/hub` 触发规则复制到你的剪贴板，并打开 Gemini 账号云端同步的 **[已保存的信息（Saved Info）](https://gemini.google.com/saved-info)** 页面：
+1. 点击页面上的 **「添加（Add）」**，直接按 **`Ctrl + V`** 粘贴并保存（仅需操作一次，规则自动随你的 Google 账号跨端同步！）；
+2. 从此在 **Gemini 网页端、Gemini Desktop 桌面端、Chrome 原生浏览器边栏** 任意一处的对话框里，直接敲：
+   > `/hub 结合我刚才在 Antigravity 的改动，帮我推演下一步方案`
+   Gemini 就会**自动调用 `@Google Drive` 检索并读取 `⚡ 刚刚 (Gemini Hub Now).md`**，再也不用手动点 `+` 选文件！
+3. **网页端专属加速彩蛋**：在 `gemini.google.com` 输入框敲下 `/hub` 时，还会浮现提示条——按一下 **`Tab` 键**，即可绕过云端检索等待，在 **0.01 秒内直接从本机守护进程原地展开最新上下文**（直接按回车则走云端自动读取，两种姿势随心选）！
 
 ### 安装 Chrome / Edge / Brave 伴侣扩展（Manifest V3）
 1. 一键在后台无窗口启动本地守护进程（启动后立即交还命令行，可直接关掉终端；或执行 `gemini-hub service install` 配置开机自启）：

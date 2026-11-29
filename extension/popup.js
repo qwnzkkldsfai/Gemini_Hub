@@ -4,6 +4,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const statusDot = document.getElementById("statusDot");
   const statusText = document.getElementById("statusText");
   const unreadBadge = document.getElementById("unreadBadge");
+  const copyNowBtn = document.getElementById("copyNowBtn");
   const nowDocLink = document.getElementById("nowDocLink");
   const urlInput = document.getElementById("urlInput");
   const contentInput = document.getElementById("contentInput");
@@ -71,6 +72,25 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   workspaceInput.addEventListener("change", () => {
     chrome.storage.local.set({ workspaceHint: workspaceInput.value.trim() });
+  });
+
+  copyNowBtn.addEventListener("click", async () => {
+    const res = await chrome.runtime.sendMessage({ type: "GHUB_GET_CONTEXT" });
+    if (res && res.ok && res.entries && res.entries.length > 0) {
+      const e = res.entries[0];
+      const text = [
+        `[Antigravity — ${e.workspace_name} (${e.timestamp})]`,
+        e.user_goal ? `Goal: ${e.user_goal}` : "",
+        e.modified_files && e.modified_files.length ? `Files: ${e.modified_files.join(", ")}` : "",
+        e.summary_points && e.summary_points.length ? `Summary: ${e.summary_points.join(" | ")}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+      await navigator.clipboard.writeText(text);
+      setFeedback("Copied latest Antigravity context to clipboard!", "ok");
+    } else {
+      setFeedback("No synced Antigravity context available yet.", "err");
+    }
   });
 
   sendBtn.addEventListener("click", async () => {

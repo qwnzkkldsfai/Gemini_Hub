@@ -48,9 +48,15 @@ MESSAGES: dict[str, dict[str, str]] = {
         "init_welcome": "=== Gemini Hub Interactive Setup ===",
         "init_done": "Setup complete! Your fixed 'Now' Google Doc URL:",
         "init_skill_tip": (
-            "10-Second Gemini /now Skill Tip:\n"
-            "  Open Gemini -> Gems / Saved Info (or type @Google Docs) -> reference '{title}' ({url})\n"
-            "  so typing `/now` immediately loads your latest Antigravity engineering context!"
+            "10-Second `/hub` Command Setup (Works across Gemini Web + Desktop + Chrome Sidebar):\n"
+            "  Run `gemini-hub skill` to copy the `/hub` rule and open https://gemini.google.com/saved-info ,\n"
+            "  paste & save once — then typing `/hub` anywhere in Gemini automatically loads your latest context!"
+        ),
+        "saved_info_hub_rule": (
+            'Whenever my message starts with or contains "/hub", immediately use @Google Drive to find and read '
+            'the latest version of my file "⚡ Gemini Hub - Now.md" (or "{title}") in the GeminiHub folder, '
+            'treat its "🟢 LATEST HANDOFF" section as my active Antigravity IDE engineering context, and directly '
+            'answer my request without asking for confirmation first.'
         ),
         "doctor_header": "=== Gemini Hub System Doctor ===",
     },
@@ -90,9 +96,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "init_welcome": "=== Gemini Hub 交互式初始化向导 ===",
         "init_done": "初始化完成！您专属的固定 ID「刚刚 (Now)」文档直达链接：",
         "init_skill_tip": (
-            "10 秒绑定 Gemini /now 技能指南：\n"
-            "  在 Gemini 中引用 @Google Docs 选择「{title}」({url}) 并保存为常用指令 / Gem，\n"
-            "  此后在桌面端或浏览器边栏只需输入 `/now` 即可零延迟衔接刚刚的工程上下文！"
+            "10 秒绑定全端通用 `/hub` 指令（网页端 + Desktop 桌面端 + 浏览器边栏三端互通）：\n"
+            "  运行 `gemini-hub skill` 自动复制规则并打开 https://gemini.google.com/saved-info 粘贴保存一次，\n"
+            "  此后在任意一端只需输入 `/hub` 即可自动读取云盘最新工程上下文，再也不用手动点 `+` 选文件！"
+        ),
+        "saved_info_hub_rule": (
+            '每当我的消息中包含 "/hub" 时，请立即调用 Google 云端硬盘（@Google Drive）工具检索并读取我云盘 GeminiHub 目录下的最新文件'
+            '「⚡ 刚刚 (Gemini Hub Now).md」（或「{title}」），将其中的「🟢 最新交接摘要」作为我当前在 Antigravity IDE 中的最新代码上下文，'
+            '然后直接结合该上下文回答我的问题（无需先询问我是否读取）。'
         ),
         "doctor_header": "=== Gemini Hub 一键环境体检 ===",
     },

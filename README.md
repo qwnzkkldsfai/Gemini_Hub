@@ -146,13 +146,20 @@ If you already have **Google Drive for Desktop** signed in and mounted (`G:\My D
 
 ---
 
-## Bind Gemini `/now` Skill & Companion Chrome Extension
+## 10-Second Universal `/hub` Command (Gemini Web + Desktop + Chrome Sidebar)
 
-### 10-Second Gemini `/now` Workflow
-1. Copy the Google Doc URL printed by `gemini-hub init` / `gemini-hub auth`.
-2. In **Gemini** (`gemini.google.com` or **Gemini Desktop**), create a **Gem** (or Saved Info / custom prompt) named `now`:
-   > *"Whenever I start with `/now`, read my `@Google Docs` document `⚡ Gemini Hub - Now` first and continue seamlessly from the 🟢 LATEST HANDOFF section."*
-3. From now on, whenever you step away from Antigravity or open Gemini Chrome Sidebar alongside documentation, type `@Google Docs ⚡ Gemini Hub - Now` (or open your `now` Gem) for **instant zero-indexing-lag context**!
+Instead of manually clicking `+ → Add from Drive → ⚡ Gemini Hub - Now.md` every time, bind a universal **`/hub`** trigger once:
+
+```bash
+gemini-hub skill
+```
+
+1. This command copies the `/hub` rule to your clipboard and opens **[Gemini Saved Info](https://gemini.google.com/saved-info)** (which syncs across your Google account to Gemini Web, Gemini Desktop, and Gemini in Chrome Sidebar).
+2. Click **Add**, press **`Ctrl+V` / `Cmd+V`**, and click **Save**.
+3. From now on, in **Gemini Web**, **Gemini Desktop**, or **Chrome Sidebar**, simply type:
+   > `/hub review my latest changes and suggest next steps`
+   Gemini automatically invokes `@Google Drive` to read your live `⚡ Gemini Hub - Now.md` whiteboard—zero manual file picking!
+4. **Bonus 0ms Local Expansion on Web**: When typing `/hub` on `gemini.google.com`, press **`Tab`** to expand the latest Antigravity context inline in `<10ms` directly from your local daemon (or just hit `Enter` to use the cloud rule)!
 
 ### Install the Chrome / Edge / Brave Companion Extension (Manifest V3)
 1. Start the local daemon in the background (detaches invisibly and returns your shell prompt immediately; or run `gemini-hub service install` for login autostart):

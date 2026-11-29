@@ -737,6 +737,49 @@ def _cmd_mcp(_ns: object) -> int:
     return run_mcp_stdio_server()
 
 
+def _cmd_skill(ns: object) -> int:
+    import webbrowser
+
+    from gemini_hub.config import HubConfig
+    from gemini_hub.i18n import t
+    from gemini_hub.platform import get_platform_adapter
+
+    cfg = HubConfig.load()
+    doc_title = t("now_doc_title", lang=cfg.language)
+    rule_text = t("saved_info_hub_rule", lang=cfg.language, title=doc_title)
+    copied = get_platform_adapter().set_clipboard_text(rule_text)
+
+    saved_info_url = "https://gemini.google.com/saved-info"
+    if cfg.language == "zh-CN":
+        print("=== 全端通用 `/hub` 技能一键配置（网页端 + Desktop + 浏览器边栏） ===\n")
+        print(f"规则内容（{'已自动复制到你的剪贴板 ✓' if copied else '请复制以下文字'}）：\n")
+        print(f"  {rule_text}\n")
+        print(
+            "配置步骤（仅需一次，账号云端自动同步至三端）：\n"
+            f"  1. 打开 Gemini「已保存的信息」页面：{saved_info_url}\n"
+            "  2. 点击「添加（Add）」，直接按 Ctrl+V 粘贴上方规则并保存；\n"
+            "  3. 完成！以后无论在 Gemini 网页版、Gemini Desktop 桌面端，还是 Chrome 右侧边栏，\n"
+            "     直接在聊天框输入 `/hub 你的问题` 即可自动读取最新白板（网页端敲 `/hub` 还可按 Tab 零延迟本地展开）！"
+        )
+    else:
+        print("=== Universal `/hub` Command Setup (Web + Desktop + Chrome Sidebar) ===\n")
+        print(f"Rule text ({'copied to clipboard ✓' if copied else 'copy below'}):\n")
+        print(f"  {rule_text}\n")
+        print(
+            "One-time setup (syncs across your Google account):\n"
+            f"  1. Open Gemini Saved Info: {saved_info_url}\n"
+            "  2. Click 'Add', press Ctrl+V / Cmd+V to paste the rule above, and Save.\n"
+            "  3. Done! Type `/hub <your question>` in Gemini Web, Desktop, or Chrome Sidebar anytime!"
+        )
+
+    if not getattr(ns, "no_open", False):
+        try:
+            webbrowser.open(saved_info_url)
+        except Exception:
+            pass
+    return 0
+
+
 def _main_full(args: list[str]) -> int:
     import argparse
 
@@ -827,6 +870,14 @@ def _main_full(args: list[str]) -> int:
     # mcp
     p_mcp = sub.add_parser("mcp", help="Start Model Context Protocol (MCP) server over stdio")
     p_mcp.set_defaults(func=_cmd_mcp)
+
+    # skill
+    p_skill = sub.add_parser(
+        "skill",
+        help="Copy universal `/hub` Saved Info rule to clipboard & open Gemini settings",
+    )
+    p_skill.add_argument("--no-open", action="store_true", help="Do not open browser automatically")
+    p_skill.set_defaults(func=_cmd_skill)
 
     # hook (fallback help if called as `gemini-hub hook` without event arg)
     p_hook = sub.add_parser("hook", help="Antigravity lifecycle hook bridge")
