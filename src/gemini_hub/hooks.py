@@ -208,7 +208,6 @@ def handle_read_hook(stdin_payload: dict[str, object]) -> dict[str, object]:
             {
                 "systemMessage": {
                     "systemMessage": msg_text,
-                    "metadata": {"source": "gemini-hub"},
                 }
             }
         ]

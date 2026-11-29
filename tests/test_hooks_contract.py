@@ -80,7 +80,7 @@ def test_read_hook_contract_and_empty_queue_idempotency(isolated_hub_env: dict[s
     steps = out1["injectSteps"]
     assert isinstance(steps, list) and len(steps) == 1
     sys_msg = steps[0]["systemMessage"]
-    assert sys_msg["metadata"] == {"source": "gemini-hub"}
+    assert "metadata" not in sys_msg  # protojson rejects unknown fields on SystemMessageMetadata
     assert "[Gemini Hub Context Handoff]" in sys_msg["systemMessage"]
     assert "Architecture note #1" in sys_msg["systemMessage"]
     assert "Follow-up note #2" in sys_msg["systemMessage"]

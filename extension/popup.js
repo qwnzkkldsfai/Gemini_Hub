@@ -79,10 +79,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (res && res.ok && res.entries && res.entries.length > 0) {
       const e = res.entries[0];
       const text = [
+        "<antigravity_context>",
         `[Antigravity — ${e.workspace_name} (${e.timestamp})]`,
-        e.user_goal ? `Goal: ${e.user_goal}` : "",
+        e.user_goal ? `Recent Context: ${e.user_goal}` : "",
         e.modified_files && e.modified_files.length ? `Files: ${e.modified_files.join(", ")}` : "",
-        e.summary_points && e.summary_points.length ? `Summary: ${e.summary_points.join(" | ")}` : "",
+        e.summary_points && e.summary_points.length ? `Progress: ${e.summary_points.join(" | ")}` : "",
+        "</antigravity_context>",
       ]
         .filter(Boolean)
         .join("\n");

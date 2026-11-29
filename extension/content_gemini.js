@@ -343,10 +343,11 @@
     }
     const latest = entries[0];
     const lines = [
+      "<antigravity_context>",
       `[Antigravity Context — ${latest.workspace_name} @ ${latest.timestamp}]`,
     ];
     if (latest.user_goal) {
-      lines.push(`Goal: ${latest.user_goal}`);
+      lines.push(`Recent Context: ${latest.user_goal}`);
     }
     if (latest.modified_files && latest.modified_files.length) {
       lines.push(`Files: ${latest.modified_files.join(", ")}`);
@@ -357,6 +358,7 @@
     if (latest.focus_points && latest.focus_points.length) {
       lines.push(`Focus: ${latest.focus_points.join(" | ")}`);
     }
+    lines.push("</antigravity_context>");
     return lines.join("\n") + "\n\n";
   }
 

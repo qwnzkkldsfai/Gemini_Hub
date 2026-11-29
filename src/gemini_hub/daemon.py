@@ -418,15 +418,16 @@ class GeminiHubDaemon:
             if self.config.language == "zh-CN"
             else f"[Antigravity Context — {latest.workspace_name} ({latest.timestamp})]"
         )
-        lines = [header]
+        lines = ["<antigravity_context>", header]
         if latest.user_goal:
-            lines.append(f"- Goal: {latest.user_goal}")
+            lines.append(f"- Recent Context: {latest.user_goal}")
         if latest.modified_files:
             lines.append(f"- Files: {', '.join(latest.modified_files)}")
         if latest.summary_points:
             lines.append(f"- Progress: {' | '.join(latest.summary_points)}")
         if latest.focus_points:
             lines.append(f"- Focus: {' | '.join(latest.focus_points)}")
+        lines.append("</antigravity_context>")
         text_block = "\n".join(lines) + "\n\n"
 
         self.adapter.set_clipboard_text(text_block)
