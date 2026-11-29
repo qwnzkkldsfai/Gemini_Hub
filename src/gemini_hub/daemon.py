@@ -210,6 +210,9 @@ class GeminiHubRequestHandler(BaseHTTPRequestHandler):
             if not self._require_auth():
                 return
             clip_text = self.server.adapter.get_clipboard_text()
+            # Cap clipboard payload at 100k chars so massive clipboard dumps never stall popup UI
+            if len(clip_text) > 100_000:
+                clip_text = clip_text[:100_000] + "\n...[truncated at 100,000 chars]"
             self._send_json(
                 HTTPStatus.OK,
                 {"ok": True, "text": clip_text},
@@ -441,22 +444,13 @@ class GeminiHubDaemon:
         text_block = "\n".join(lines) + "\n\n"
 
         self.adapter.set_clipboard_text(text_block)
-        try:
-            from pynput.keyboard import Controller, Key  # type: ignore[import-not-found]
-
-            kb = Controller()
-            time.sleep(0.15)
-            mod_key = Key.cmd if sys.platform == "darwin" else Key.ctrl
-            with kb.pressed(mod_key):
-                kb.tap("v")
-        except Exception:
-            if self.config.notifications_enabled:
-                msg = (
-                    "已复制最新 Antigravity 上下文到剪贴板，按 Ctrl+V 即可粘贴。"
-                    if self.config.language == "zh-CN"
-                    else "Copied latest Antigravity context to clipboard (Ctrl+V to paste)."
-                )
-                self.adapter.notify("Gemini Hub", msg)
+        if self.config.notifications_enabled:
+            msg = (
+                "已复制最新 Antigravity 上下文到剪贴板，按 Ctrl+V 即可粘贴。"
+                if self.config.language == "zh-CN"
+                else "Copied latest Antigravity context to clipboard (Ctrl+V to paste)."
+            )
+            self.adapter.notify("Gemini Hub", msg)
 
     def _poll_loop(self) -> None:
         backend = self.httpd.backend

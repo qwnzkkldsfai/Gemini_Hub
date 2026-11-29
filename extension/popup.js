@@ -12,7 +12,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         fillClip: "📥 填入剪贴板",
         urlLabel: "当前网页 URL（随纸条附带）",
         contentLabel: "投递正文 / 边栏复制内容",
-        contentPh: "网页选中文字会自动填入；若从右侧边栏复制了回复，点右上角「📥 填入剪贴板」即可（Ctrl+Enter 发送）…",
+        contentPh: "直接输入，或在网页/右侧边栏复制内容后点右上角「📥 填入剪贴板」（Ctrl+Enter 发送）…",
         noteLabel: "附加备注（可选）",
         notePh: "例如：按这个方案修改",
         wsLabel: "指定工程（可选）",
@@ -95,19 +95,23 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   async function refreshHealth() {
-    const res = await chrome.runtime.sendMessage({ type: "GHUB_HEALTH" });
-    if (res && res.ok) {
-      statusDot.className = "status-dot online";
-      statusText.textContent = UI.online(res.device_name, res.storage_mode);
-      unreadBadge.textContent = UI.inbox(res.unread_count);
-      if (res.now_doc_url) {
-        nowDocLink.href = res.now_doc_url;
-        nowDocLink.classList.remove("hidden");
+    try {
+      const res = await chrome.runtime.sendMessage({ type: "GHUB_HEALTH" });
+      if (res && res.ok) {
+        statusDot.className = "status-dot online";
+        statusText.textContent = UI.online(res.device_name, res.storage_mode);
+        unreadBadge.textContent = UI.inbox(res.unread_count);
+        if (res.now_doc_url) {
+          nowDocLink.href = res.now_doc_url;
+          nowDocLink.classList.remove("hidden");
+        }
+        return;
       }
-    } else {
-      statusDot.className = "status-dot offline";
-      statusText.textContent = UI.offline;
+    } catch (_err) {
+      // Fall through to offline indicator
     }
+    statusDot.className = "status-dot offline";
+    statusText.textContent = UI.offline;
   }
 
   const stored = await chrome.storage.local.get(["apiBase", "workspaceHint"]);
@@ -118,23 +122,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     workspaceInput.value = stored.workspaceHint;
   }
 
+  // Lightweight tab metadata read ONLY — never inject executeScript on popup open!
+  // (Injecting executeScript into a tab controlled by Chrome's experimental Auto Browse / Glic
+  // side panel can deadlock or crash Chrome's browser process.)
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab) {
       urlInput.value = tab.url || "";
       activeTabTitle = tab.title || "";
-      if (tab.id) {
-        const injected = await chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          func: () => (window.getSelection ? String(window.getSelection()) : ""),
-        });
-        if (injected && injected[0] && injected[0].result) {
-          contentInput.value = String(injected[0].result).trim();
-        }
-      }
     }
   } catch (_err) {
-    // Restricted tab URL; user can still paste or type manually
+    // Ignore restricted tab query errors
   }
 
   await refreshHealth();

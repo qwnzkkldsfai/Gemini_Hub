@@ -2,20 +2,58 @@
 
 from __future__ import annotations
 
+import ctypes
+import ctypes.wintypes
 import os
 import string
 import subprocess
 import sys
-from collections.abc import Sequence
+import threading
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from gemini_hub.platform.base import PlatformAdapter, ServiceInstallResult
+from gemini_hub.platform.base import (
+    HotkeyStatus,
+    PlatformAdapter,
+    ServiceInstallResult,
+    normalize_pynput_hotkey,
+)
 
 # Explicit Win32 process creation flags so unit tests can verify on any OS
 WINDOWS_CREATE_NO_WINDOW = 0x08000000
 WINDOWS_DETACHED_PROCESS = 0x00000008
 WINDOWS_CREATE_NEW_PROCESS_GROUP = 0x00000200
+
+WM_HOTKEY = 0x0312
+WM_QUIT = 0x0012
+MOD_ALT = 0x0001
+MOD_CONTROL = 0x0002
+MOD_SHIFT = 0x0004
+MOD_WIN = 0x0008
+MOD_NOREPEAT = 0x4000
+
+
+def parse_win32_hotkey(hotkey: str) -> tuple[int, int] | None:
+    """Convert '<alt>+<shift>+h' into Win32 (fsModifiers, vk) for native RegisterHotKey."""
+    norm = normalize_pynput_hotkey(hotkey)
+    mods = MOD_NOREPEAT
+    vk = 0
+    for token in norm.split("+"):
+        t_clean = token.strip()
+        if t_clean == "<alt>":
+            mods |= MOD_ALT
+        elif t_clean == "<ctrl>":
+            mods |= MOD_CONTROL
+        elif t_clean == "<shift>":
+            mods |= MOD_SHIFT
+        elif t_clean == "<cmd>":
+            mods |= MOD_WIN
+        elif len(t_clean) == 1 and t_clean.isalnum():
+            vk = ord(t_clean.upper())
+    if vk == 0:
+        return None
+    return mods, vk
 
 DRIVE_SUBFOLDER_NAMES = (
     "My Drive",
@@ -190,6 +228,64 @@ class WindowsPlatformAdapter(PlatformAdapter):
         appdata = os.environ.get("APPDATA")
         base = Path(appdata) if appdata and self._home_dir is None else (self.home / "AppData" / "Roaming")
         return base / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
+
+    def start_hotkey_listener(
+        self, hotkey: str, callback: Callable[[], None], lang: str = "en"
+    ) -> HotkeyStatus:
+        """Use native Win32 RegisterHotKey (zero WH_KEYBOARD_LL hook — never lags Windows input queue)."""
+        norm_hotkey = normalize_pynput_hotkey(hotkey)
+        if os.name != "nt":
+            return super().start_hotkey_listener(hotkey, callback, lang=lang)
+
+        parsed = parse_win32_hotkey(norm_hotkey)
+        if parsed is None:
+            return super().start_hotkey_listener(hotkey, callback, lang=lang)
+
+        mods, vk = parsed
+        ready_evt = threading.Event()
+        state: dict[str, Any] = {"ok": False, "tid": 0, "err": ""}
+
+        def _msg_loop() -> None:
+            user32 = ctypes.windll.user32
+            kernel32 = ctypes.windll.kernel32
+            state["tid"] = kernel32.GetCurrentThreadId()
+            if not user32.RegisterHotKey(None, 1, mods, vk):
+                state["err"] = f"RegisterHotKey failed (in use): {norm_hotkey}"
+                ready_evt.set()
+                return
+            state["ok"] = True
+            ready_evt.set()
+            msg = ctypes.wintypes.MSG()
+            try:
+                while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
+                    if msg.message == WM_HOTKEY:
+                        threading.Thread(target=callback, daemon=True).start()
+            finally:
+                user32.UnregisterHotKey(None, 1)
+
+        t_worker = threading.Thread(target=_msg_loop, daemon=True)
+        t_worker.start()
+        ready_evt.wait(timeout=1.5)
+
+        if not state["ok"]:
+            return HotkeyStatus(
+                active=False,
+                hotkey=norm_hotkey,
+                reason="register_hotkey_failed",
+                guidance=str(state["err"]),
+            )
+
+        def _stop() -> None:
+            tid = state.get("tid", 0)
+            if tid:
+                ctypes.windll.user32.PostThreadMessageW(tid, WM_QUIT, 0, 0)
+
+        return HotkeyStatus(
+            active=True,
+            hotkey=norm_hotkey,
+            reason="win32_register_hotkey",
+            _stop_fn=_stop,
+        )
 
     def render_service_definition(
         self, executable_args: Sequence[str], python_exe: str | None = None

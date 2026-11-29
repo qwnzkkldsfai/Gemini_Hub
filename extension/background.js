@@ -12,12 +12,22 @@ async function getSettings() {
   };
 }
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = 2500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function ensureHandshakeToken(apiBase, forceRefresh = false) {
   const stored = await chrome.storage.local.get(["authToken"]);
   if (stored.authToken && !forceRefresh) {
     return stored.authToken;
   }
-  const resp = await fetch(`${apiBase}/api/v1/handshake`, {
+  const resp = await fetchWithTimeout(`${apiBase}/api/v1/handshake`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -39,13 +49,13 @@ async function ensureHandshakeToken(apiBase, forceRefresh = false) {
 async function callDaemon(path, method = "GET", payload = null) {
   const { apiBase } = await getSettings();
   if (path === "/api/v1/health") {
-    const resp = await fetch(`${apiBase}${path}`, { method: "GET" });
+    const resp = await fetchWithTimeout(`${apiBase}${path}`, { method: "GET" }, 1500);
     return await resp.json();
   }
 
   let token = await ensureHandshakeToken(apiBase, false);
   const doFetch = async (bearer) =>
-    fetch(`${apiBase}${path}`, {
+    fetchWithTimeout(`${apiBase}${path}`, {
       method,
       headers: {
         "Content-Type": "application/json",
@@ -73,29 +83,6 @@ function flashBadge(text, color) {
   setTimeout(() => {
     chrome.action.setBadgeText({ text: "" });
   }, 2400);
-}
-
-async function captureActiveTabSelection(tab) {
-  if (!tab || !tab.id) {
-    return { text: "", url: "", title: "" };
-  }
-  let selectedText = "";
-  try {
-    const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: () => (window.getSelection ? String(window.getSelection()) : ""),
-    });
-    if (results && results[0] && results[0].result) {
-      selectedText = String(results[0].result).trim();
-    }
-  } catch (_err) {
-    // Restricted browser pages (chrome://) cannot run content scripts; fall back to URL + title
-  }
-  return {
-    text: selectedText,
-    url: tab.url || "",
-    title: tab.title || "",
-  };
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -134,16 +121,19 @@ chrome.commands.onCommand.addListener(async (command) => {
   }
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const captured = await captureActiveTabSelection(tab);
+    const clipRes = await callDaemon("/api/v1/clipboard", "GET");
+    const clipText = (clipRes && clipRes.text ? String(clipRes.text) : "").trim();
+    const tabUrl = tab ? tab.url || "" : "";
+    const tabTitle = tab ? tab.title || "" : "";
     const { workspaceHint } = await getSettings();
-    const content = captured.text || captured.url;
+    const content = clipText || tabUrl;
     if (!content) {
       return;
     }
     await callDaemon("/api/v1/inbox", "POST", {
       content,
-      title: captured.title,
-      source_url: captured.url,
+      title: tabTitle,
+      source_url: tabUrl,
       source_surface: "chrome_hotkey",
       workspace_hint: workspaceHint,
     });
