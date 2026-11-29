@@ -219,14 +219,47 @@ class WindowsPlatformAdapter(PlatformAdapter):
                 message="Dry-run: Windows Startup launcher rendered.",
             )
         service_path.parent.mkdir(parents=True, exist_ok=True)
-        service_path.write_text(content, encoding="utf-8")
-        return ServiceInstallResult(
-            success=True,
-            service_path=service_path,
-            content=content,
-            activated=True,
-            message=f"Installed windowless Startup launcher at {service_path}",
-        )
+        try:
+            service_path.write_text(content, encoding="utf-8")
+            return ServiceInstallResult(
+                success=True,
+                service_path=service_path,
+                content=content,
+                activated=True,
+                message=f"Installed windowless Startup launcher at {service_path}",
+            )
+        except PermissionError:
+            # Security software often write-protects Startup\*.vbs; fall back to Windows Task Scheduler
+            cmd_parts = resolve_pythonw_command(executable_args)
+            tr_cmd = " ".join(quote_windows_cmd_arg(p) for p in cmd_parts)
+            proc = subprocess.run(
+                [
+                    "schtasks",
+                    "/Create",
+                    "/SC",
+                    "ONLOGON",
+                    "/TN",
+                    "GeminiHubDaemon",
+                    "/TR",
+                    tr_cmd,
+                    "/F",
+                ],
+                capture_output=True,
+                text=True,
+                creationflags=WINDOWS_CREATE_NO_WINDOW if os.name == "nt" else 0,
+            )
+            ok = proc.returncode == 0
+            return ServiceInstallResult(
+                success=ok,
+                service_path=service_path,
+                content=content,
+                activated=ok,
+                message=(
+                    "Registered windowless Task Scheduler job 'GeminiHubDaemon' (ONLOGON)."
+                    if ok
+                    else f"Autostart blocked by OS security guard: {proc.stderr.strip()}"
+                ),
+            )
 
     def uninstall_autostart_service(self, dry_run: bool = False) -> bool:
         service_path, _ = self.render_service_definition(["gemini-hub", "daemon"])
