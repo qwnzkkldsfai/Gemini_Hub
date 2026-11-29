@@ -164,7 +164,11 @@ def handle_read_hook(stdin_payload: dict[str, object]) -> dict[str, object]:
         with os.scandir(inbox_dir) as it:
             for entry in it:
                 name = entry.name
-                if not name.startswith(".") and name.lower().endswith(".md") and entry.is_file():
+                if (
+                    not name.startswith(".")
+                    and name.lower().endswith((".md", ".txt"))
+                    and entry.is_file()
+                ):
                     md_names.append(name)
     except OSError:
         return {"injectSteps": []}

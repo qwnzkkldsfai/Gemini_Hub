@@ -208,6 +208,14 @@ def test_consume_and_recall_notes(tmp_path: Path) -> None:
     assert backend.list_unread_notes() == []
     assert (backend.archive_inbox_dir / f"{n1.note_id}.md").is_file()
 
+    # Plain .txt file dropped from mobile Share-to-Drive (no frontmatter) is also consumed cleanly
+    mobile_txt = backend.inbox_dir / "commute_idea.txt"
+    mobile_txt.write_text("Idea from phone Gemini App while away from PC", encoding="utf-8")
+    mobile_consumed = backend.consume_unread_notes()
+    assert len(mobile_consumed) == 1
+    assert mobile_consumed[0].content == "Idea from phone Gemini App while away from PC"
+    assert (backend.archive_inbox_dir / "commute_idea.txt").is_file()
+
 
 def test_multi_machine_registry_reuse_and_merge(tmp_path: Path) -> None:
     assert normalize_workspace_key(r"E:\小开发\Gemini_Hub\\") == "Gemini_Hub"

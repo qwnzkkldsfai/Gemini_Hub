@@ -197,7 +197,7 @@ class LocalSyncBackend:
                 if (
                     entry.is_file()
                     and not entry.name.startswith(".")
-                    and entry.suffix.lower() == ".md"
+                    and entry.suffix.lower() in (".md", ".txt")
                 ):
                     files.append(entry)
         except OSError:
