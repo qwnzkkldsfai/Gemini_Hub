@@ -16,8 +16,8 @@ from gemini_hub.storage.local_sync import InboxNote, LocalSyncBackend, atomic_wr
 from gemini_hub.storage.registry import HubRegistry, RegistryManager
 
 FOLDER_MIME = "application/vnd.google-apps.folder"
-MARKDOWN_MIME = "text/markdown"
-JSON_MIME = "application/json"
+MARKDOWN_MIME = "text/markdown; charset=utf-8"
+JSON_MIME = "application/json; charset=utf-8"
 
 
 class PureAPIBackend(LocalSyncBackend):

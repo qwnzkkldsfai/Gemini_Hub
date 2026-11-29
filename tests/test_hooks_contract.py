@@ -312,3 +312,39 @@ def test_auth_auto_discovers_client_secret_in_downloads_or_placeholder(tmp_path:
     assert found == real_secret.resolve()
 
 
+def test_hook_subprocess_emits_utf8_with_cjk_and_astral_emojis_on_windows_pipe(
+    isolated_hub_env: dict[str, Path],
+) -> None:
+    """Regression test: ensure Chinese text + emojis (⚡, 🟢, 📁) never fail with cp936 GBK
+    UnicodeEncodeError when Antigravity reads hook stdout over an OS pipe."""
+    hub_dir = isolated_hub_env["hub_dir"]
+    cfg = HubConfig(language="zh-CN", storage_mode="local_sync", hub_dir=str(hub_dir))
+    cfg.save()
+
+    backend = LocalSyncBackend(hub_dir)
+    backend.push_note(
+        "测试中文与 Emoji 管道编码：⚡ 刚刚 🟢 最新交接 📁 Gemini_Hub",
+        source_device="Win11-PC",
+        source_surface="gemini_web_button",
+    )
+
+    repo_src = str(Path(__file__).resolve().parents[1] / "src")
+    env = os.environ.copy()
+    env["PYTHONPATH"] = repo_src
+    env.pop("PYTHONUTF8", None)
+    env.pop("PYTHONIOENCODING", None)
+
+    proc = subprocess.run(
+        [sys.executable, "-S", "-m", "gemini_hub.cli", "hook", "pre-invocation"],
+        input=b'{"conversationId":"utf8-pipe","workspacePaths":[]}',
+        capture_output=True,
+        env=env,
+        timeout=5,
+    )
+    assert proc.returncode == 0, proc.stderr.decode("utf-8", errors="replace")
+    decoded = json.loads(proc.stdout.decode("utf-8"))
+    injected_msg = decoded["injectSteps"][0]["systemMessage"]["systemMessage"]
+    assert "⚡ 刚刚 🟢 最新交接 📁 Gemini_Hub" in injected_msg
+
+
+

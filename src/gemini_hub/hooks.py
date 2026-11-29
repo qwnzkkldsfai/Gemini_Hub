@@ -351,7 +351,10 @@ def run_hook_cli(hook_args: list[str]) -> int:
     raw_stdin = ""
     if not sys.stdin.isatty():
         try:
-            raw_stdin = sys.stdin.read()
+            if hasattr(sys.stdin, "buffer"):
+                raw_stdin = sys.stdin.buffer.read().decode("utf-8", errors="replace")
+            else:
+                raw_stdin = sys.stdin.read()
         except Exception:
             raw_stdin = ""
 
@@ -372,8 +375,14 @@ def run_hook_cli(hook_args: list[str]) -> int:
         sys.stderr.write(f"Unknown hook event: {event}\n")
         return 2
 
-    sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
-    sys.stdout.flush()
+    json_line = json.dumps(out, ensure_ascii=False) + "\n"
+    if hasattr(sys.stdout, "buffer"):
+        # Always emit strict UTF-8 bytes on Windows pipes (prevents cp936 GBK UnicodeEncodeError on emojis/CJK)
+        sys.stdout.buffer.write(json_line.encode("utf-8"))
+        sys.stdout.buffer.flush()
+    else:
+        sys.stdout.write(json_line)
+        sys.stdout.flush()
     return 0
 
 

@@ -45,6 +45,7 @@ class TranscriptDelta:
     assistant_messages: list[str] = field(default_factory=list)
     modified_files: list[str] = field(default_factory=list)
     commands_summary: list[str] = field(default_factory=list)
+    turn_pairs: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def has_meaningful_activity(self) -> bool:
@@ -205,6 +206,8 @@ def read_transcript_delta(
     delta = TranscriptDelta(conversation_id=conversation_id, new_offset=start_offset)
     seen_files: set[str] = set()
     seen_cmds: set[str] = set()
+    current_turn_user = ""
+    current_turn_replies: list[str] = []
 
     with open(path, "rb") as fh:
         fh.seek(start_offset)
@@ -257,6 +260,12 @@ def read_transcript_delta(
             if rec_type == "USER_INPUT" or source == "USER_EXPLICIT" or role == "user":
                 cleaned_u = _clean_user_text(content_str)
                 if cleaned_u:
+                    if current_turn_user or current_turn_replies:
+                        delta.turn_pairs.append(
+                            (current_turn_user, current_turn_replies[-1] if current_turn_replies else "")
+                        )
+                    current_turn_user = cleaned_u
+                    current_turn_replies = []
                     delta.user_intents.append(cleaned_u)
 
             # 2. Tool call inspection (modified files & executed command summaries)
@@ -305,7 +314,14 @@ def read_transcript_delta(
             ) and rec_type != "GENERIC" and source != "SYSTEM"
 
             if is_assistant and content_str and not _is_noise_content(content_str):
-                delta.assistant_messages.append(content_str.strip())
+                cleaned_reply = content_str.strip()
+                delta.assistant_messages.append(cleaned_reply)
+                current_turn_replies.append(cleaned_reply)
+
+    if current_turn_user or current_turn_replies:
+        delta.turn_pairs.append(
+            (current_turn_user, current_turn_replies[-1] if current_turn_replies else "")
+        )
 
     if not delta.user_intents and last_user_input_fallback.strip():
         delta.user_intents.append(_clean_user_text(last_user_input_fallback))
@@ -331,27 +347,44 @@ def summarize_with_rules(
     model_name: str = "",
     lang: str = "en",
 ) -> HandoffEntry:
-    """Zero-cost deterministic rule extractor producing clean engineering handoff notes."""
-    latest_goal = _truncate_clean(delta.user_intents[-1], 240) if delta.user_intents else ""
+    """Zero-cost deterministic rule extractor keeping user intent & AI answer aligned by turn."""
+    completed_pairs = [(u, a) for (u, a) in delta.turn_pairs if u and a]
+    if completed_pairs:
+        latest_goal = _truncate_clean(completed_pairs[-1][0], 500)
+    elif delta.user_intents:
+        latest_goal = _truncate_clean(delta.user_intents[-1], 500)
+    else:
+        latest_goal = ""
+
     summary_points: list[str] = []
 
-    if delta.assistant_messages:
-        # Take concise sentences/lines from the most recent assistant message(s)
-        for msg in delta.assistant_messages[-2:]:
-            first_para = [
+    if len(completed_pairs) >= 2:
+        # Preserve the last 3 turn pairs concisely so multi-turn context stays coherent
+        for idx, (u_txt, a_txt) in enumerate(completed_pairs[-3:], start=1):
+            clean_lines = [
                 ln.strip("-*# ")
-                for ln in msg.splitlines()
+                for ln in a_txt.splitlines()
                 if ln.strip() and not ln.strip().startswith("```") and "<!-- GOAL_" not in ln
             ]
-            if first_para:
-                summary_points.append(_truncate_clean(first_para[0], 220))
-                if len(first_para) > 1 and len(summary_points) < 3:
-                    summary_points.append(_truncate_clean(first_para[1], 220))
+            ans_summary = _truncate_clean(" ".join(clean_lines[:2]), 380) if clean_lines else ""
+            q_short = _truncate_clean(u_txt, 120)
+            label = f"[轮次 {idx}]" if lang == "zh-CN" else f"[Turn {idx}]"
+            summary_points.append(f"{label} Q: {q_short} -> A: {ans_summary}")
+    elif delta.assistant_messages:
+        last_reply = delta.assistant_messages[-1]
+        clean_lines = [
+            ln.strip("-*# ")
+            for ln in last_reply.splitlines()
+            if ln.strip() and not ln.strip().startswith("```") and "<!-- GOAL_" not in ln
+        ]
+        for ln in clean_lines[:3]:
+            summary_points.append(_truncate_clean(ln, 450))
 
-    if delta.commands_summary and len(summary_points) < 4:
+    # Only fall back to internal command summaries when no visible assistant reply exists
+    if not summary_points and delta.commands_summary:
         joined_cmds = "; ".join(delta.commands_summary[-4:])
         prefix = "执行步骤" if lang == "zh-CN" else "Executed"
-        summary_points.append(f"{prefix} - {_truncate_clean(joined_cmds, 200)}")
+        summary_points.append(f"{prefix} - {_truncate_clean(joined_cmds, 300)}")
 
     if not summary_points and delta.modified_files:
         prefix = "已更新工程文件" if lang == "zh-CN" else "Updated project files"
