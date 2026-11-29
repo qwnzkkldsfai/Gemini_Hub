@@ -5,6 +5,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const statusText = document.getElementById("statusText");
   const unreadBadge = document.getElementById("unreadBadge");
   const copyNowBtn = document.getElementById("copyNowBtn");
+  const fillClipBtn = document.getElementById("fillClipBtn");
   const nowDocLink = document.getElementById("nowDocLink");
   const urlInput = document.getElementById("urlInput");
   const contentInput = document.getElementById("contentInput");
@@ -92,6 +93,23 @@ document.addEventListener("DOMContentLoaded", async () => {
       setFeedback("Copied latest Antigravity context to clipboard!", "ok");
     } else {
       setFeedback("No synced Antigravity context available yet.", "err");
+    }
+  });
+
+  fillClipBtn.addEventListener("click", async () => {
+    const res = await chrome.runtime.sendMessage({ type: "GHUB_GET_CLIPBOARD" });
+    if (res && res.ok && res.text && res.text.trim()) {
+      contentInput.value = res.text.trim();
+      setFeedback("Loaded copied Sidebar reply (+ current tab URL ready)!", "ok");
+    } else {
+      setFeedback("Clipboard is empty.", "err");
+    }
+  });
+
+  document.addEventListener("keydown", (ev) => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter" && !sendBtn.disabled) {
+      ev.preventDefault();
+      sendBtn.click();
     }
   });
 

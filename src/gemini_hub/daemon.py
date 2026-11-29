@@ -206,6 +206,16 @@ class GeminiHubRequestHandler(BaseHTTPRequestHandler):
             )
             return
 
+        if route == "/api/v1/clipboard":
+            if not self._require_auth():
+                return
+            clip_text = self.server.adapter.get_clipboard_text()
+            self._send_json(
+                HTTPStatus.OK,
+                {"ok": True, "text": clip_text},
+            )
+            return
+
         self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found"})
 
     def do_POST(self) -> None:

@@ -181,6 +181,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         sendResponse(res);
         return;
       }
+      if (msg.type === "GHUB_GET_CLIPBOARD") {
+        const res = await callDaemon("/api/v1/clipboard", "GET");
+        sendResponse(res);
+        return;
+      }
       sendResponse({ ok: false, error: `Unknown message type: ${msg.type}` });
     } catch (err) {
       sendResponse({ ok: false, error: err && err.message ? err.message : String(err) });

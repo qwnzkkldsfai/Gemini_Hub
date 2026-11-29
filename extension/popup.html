@@ -32,12 +32,17 @@
     <label class="field-label" for="urlInput">Current Tab URL</label>
     <input id="urlInput" class="text-input" type="url" placeholder="https://…" />
 
-    <label class="field-label" for="contentInput">Selected Context / AI Reply</label>
+    <div class="label-row">
+      <label class="field-label" for="contentInput">Selected Context / Sidebar Reply</label>
+      <button id="fillClipBtn" class="link-btn" type="button" title="Load text copied from Chrome Gemini Sidebar">
+        📥 Paste Clipboard
+      </button>
+    </div>
     <textarea
       id="contentInput"
       class="textarea"
       rows="5"
-      placeholder="Selected page text appears here automatically, or paste/type context for Antigravity…"
+      placeholder="Selected page text appears automatically — or copy from Chrome Sidebar & click '📥 Paste Clipboard' (Ctrl+Enter to send)…"
     ></textarea>
 
     <div class="row-2">
