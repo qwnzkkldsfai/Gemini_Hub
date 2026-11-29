@@ -21,44 +21,44 @@
   <main class="container">
     <div class="meta-bar">
       <span id="unreadBadge" class="pill">Inbox: 0</span>
-      <button id="copyNowBtn" class="link-btn" type="button" title="Copy latest Antigravity context to clipboard">
-        📋 Copy Now Context
+      <button id="copyNowBtn" class="chip-btn" type="button">
+        📋 复制最新进展
       </button>
       <a id="nowDocLink" class="doc-link hidden" href="#" target="_blank" rel="noopener noreferrer">
         Doc ↗
       </a>
     </div>
 
-    <label class="field-label" for="urlInput">Current Tab URL</label>
+    <label id="urlLabel" class="field-label" for="urlInput">Current Tab URL</label>
     <input id="urlInput" class="text-input" type="url" placeholder="https://…" />
 
     <div class="label-row">
-      <label class="field-label" for="contentInput">Selected Context / Sidebar Reply</label>
-      <button id="fillClipBtn" class="link-btn" type="button" title="Load text copied from Chrome Gemini Sidebar">
-        📥 Paste Clipboard
+      <label id="contentLabel" class="field-label" for="contentInput">Context / Sidebar Reply</label>
+      <button id="fillClipBtn" class="chip-btn chip-accent" type="button">
+        📥 填入剪贴板
       </button>
     </div>
     <textarea
       id="contentInput"
       class="textarea"
       rows="5"
-      placeholder="Selected page text appears automatically — or copy from Chrome Sidebar & click '📥 Paste Clipboard' (Ctrl+Enter to send)…"
+      placeholder="Selected text appears automatically — or click '📥 填入剪贴板' after copying from Chrome Sidebar…"
     ></textarea>
 
     <div class="row-2">
       <div>
-        <label class="field-label" for="noteInput">Quick Note (Optional)</label>
-        <input id="noteInput" class="text-input" type="text" placeholder="e.g. Apply this to auth.py" />
+        <label id="noteLabel" class="field-label" for="noteInput">Quick Note (Optional)</label>
+        <input id="noteInput" class="text-input" type="text" placeholder="e.g. Apply to auth.py" />
       </div>
       <div>
-        <label class="field-label" for="workspaceInput">Workspace Hint</label>
+        <label id="wsLabel" class="field-label" for="workspaceInput">Workspace Hint</label>
         <input id="workspaceInput" class="text-input" type="text" placeholder="Any workspace" />
       </div>
     </div>
 
     <div class="actions">
       <button id="sendBtn" class="btn btn-primary" type="button">⚡ Send to Hub</button>
-      <button id="recallBtn" class="btn btn-secondary" type="button" title="Withdraw latest unread note from inbox">
+      <button id="recallBtn" class="btn btn-secondary" type="button">
         ↩ Recall
       </button>
     </div>
@@ -66,7 +66,7 @@
     <p id="feedbackMsg" class="feedback" aria-live="polite"></p>
 
     <details class="settings">
-      <summary>Daemon Settings</summary>
+      <summary id="settingsSummary">Daemon Settings</summary>
       <label class="field-label" for="apiBaseInput">Daemon Endpoint</label>
       <input id="apiBaseInput" class="text-input" type="url" value="http://127.0.0.1:18765" />
       <button id="saveSettingsBtn" class="btn btn-small" type="button">Save Endpoint</button>
