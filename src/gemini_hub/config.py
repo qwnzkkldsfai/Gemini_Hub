@@ -101,6 +101,7 @@ class HubConfig:
     daemon_port: int = DEFAULT_DAEMON_PORT
     auth_token: str = field(default_factory=lambda: secrets.token_hex(24))
     hotkey: str = "<alt>+<shift>+h"
+    paste_hotkey: str = "<alt>+<shift>+j"
     rolling_window_size: int = 3
     poll_interval_seconds: int = 30
     device_name: str = field(default_factory=_safe_hostname)

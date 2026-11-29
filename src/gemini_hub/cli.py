@@ -714,7 +714,8 @@ def _cmd_daemon(ns: object) -> int:
             state_str = "已在后台运行中" if info.get("already_running") else "已在后台无窗口启动"
             print(
                 f"✓ Gemini Hub 守护进程{state_str} (PID: {pid})\n"
-                f"  监听地址: http://{host}:{port}  |  全局热键: {cfg.hotkey}\n"
+                f"  监听地址: http://{host}:{port}\n"
+                f"  全局热键: 投递剪贴板={cfg.hotkey}  |  一键粘贴最新进展={cfg.paste_hotkey}\n"
                 f"  日志文件: {log_p}\n"
                 "  当前终端可继续操作或直接关闭！（查看状态: `gemini-hub daemon status` | 停止: `gemini-hub daemon stop`）"
             )

@@ -13,8 +13,9 @@
         sending: "⏳ 投递中…",
         sent: "✓ 已送达 Antigravity",
         failed: "⚠ 守护进程未启动",
+        reloadTab: "↻ 扩展已更新，请按 F5 刷新本页",
         fabTitle: "将该条 Gemini 回复投递至本地 Antigravity 收件箱",
-        slashHint: "⚡ 按 Tab 将 /hub 本地秒级展开为最新 Antigravity 进展（或直接回车走云端规则）",
+        slashHint: "⚡ 按 Tab 将 /hub 本地秒级展开为最新 Antigravity 进展",
         slashEmpty: "⚠ 本地暂无已同步进展（可先在 Antigravity 完成一轮对话）",
       }
     : {
@@ -22,8 +23,9 @@
         sending: "⏳ Sending…",
         sent: "✓ Sent to Antigravity",
         failed: "⚠ Daemon offline",
+        reloadTab: "↻ Extension reloaded — refresh tab (F5)",
         fabTitle: "Send this Gemini response to local Antigravity inbox",
-        slashHint: "⚡ Press Tab to expand /hub locally (0ms), or press Enter for cloud rule",
+        slashHint: "⚡ Press Tab to expand /hub with latest Antigravity context (0ms)",
         slashEmpty: "⚠ No synced Antigravity context yet",
       };
 
@@ -259,9 +261,14 @@
           btn.dataset.state = "error";
           btn.textContent = LABELS.failed;
         }
-      } catch (_err) {
+      } catch (err) {
         btn.dataset.state = "error";
-        btn.textContent = LABELS.failed;
+        const msg = err && err.message ? String(err.message) : "";
+        if (!chrome.runtime || !chrome.runtime.id || msg.includes("Extension context invalidated")) {
+          btn.textContent = LABELS.reloadTab;
+        } else {
+          btn.textContent = LABELS.failed;
+        }
       } finally {
         setTimeout(() => {
           btn.disabled = false;

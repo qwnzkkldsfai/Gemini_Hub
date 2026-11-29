@@ -53,10 +53,9 @@ MESSAGES: dict[str, dict[str, str]] = {
             "  paste & save once — then typing `/hub` anywhere in Gemini automatically loads your latest context!"
         ),
         "saved_info_hub_rule": (
-            'Whenever my message starts with or contains "/hub", immediately use @Google Drive to find and read '
-            'the latest version of my file "⚡ Gemini Hub - Now.md" (or "{title}") in the GeminiHub folder, '
-            'treat its "🟢 LATEST HANDOFF" section as my active Antigravity IDE engineering context, and directly '
-            'answer my request without asking for confirmation first.'
+            "I keep my active coding progress notes in a file named Gemini Hub Now inside the GeminiHub "
+            "folder of my Google Drive. When I ask about my latest coding progress or mention hub notes, "
+            "please refer to the latest section of that file."
         ),
         "doctor_header": "=== Gemini Hub System Doctor ===",
     },
@@ -101,9 +100,8 @@ MESSAGES: dict[str, dict[str, str]] = {
             "  此后在任意一端只需输入 `/hub` 即可自动读取云盘最新工程上下文，再也不用手动点 `+` 选文件！"
         ),
         "saved_info_hub_rule": (
-            '每当我的消息中包含 "/hub" 时，请立即调用 Google 云端硬盘（@Google Drive）工具检索并读取我云盘 GeminiHub 目录下的最新文件'
-            '「⚡ 刚刚 (Gemini Hub Now).md」（或「{title}」），将其中的「🟢 最新交接摘要」作为我当前在 Antigravity IDE 中的最新代码上下文，'
-            '然后直接结合该上下文回答我的问题（无需先询问我是否读取）。'
+            "我在云端硬盘的 GeminiHub 文件夹中保存了一份名为 Gemini Hub Now 的开发进度笔记。"
+            "当我提到查看最新开发进度或项目交接摘要时，指的是参考这份笔记里的最新内容。"
         ),
         "doctor_header": "=== Gemini Hub 一键环境体检 ===",
     },

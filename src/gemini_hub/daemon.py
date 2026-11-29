@@ -384,6 +384,7 @@ class GeminiHubDaemon:
         self._http_thread: threading.Thread | None = None
         self._poll_thread: threading.Thread | None = None
         self.hotkey_status: HotkeyStatus | None = None
+        self.paste_hotkey_status: HotkeyStatus | None = None
 
     def _on_global_hotkey(self) -> None:
         clip = self.adapter.get_clipboard_text().strip()
@@ -400,6 +401,51 @@ class GeminiHubDaemon:
                 t("notify_pushed_title", lang=self.config.language),
                 t("notify_pushed_body", lang=self.config.language, chars=len(note.content)),
             )
+
+    def _on_paste_context_hotkey(self) -> None:
+        """Copy latest Antigravity handoff context to clipboard and auto-paste into active input box."""
+        writer = GDocsWhiteboardWriter(
+            state_dir=self.httpd.backend.state_dir,
+            rolling_window_size=self.config.rolling_window_size,
+            lang=self.config.language,
+        )
+        entries = writer.load_window_entries("__now__")
+        if not entries:
+            return
+        latest = entries[0]
+        header = (
+            f"[Antigravity 最新上下文 — {latest.workspace_name} ({latest.timestamp})]"
+            if self.config.language == "zh-CN"
+            else f"[Antigravity Context — {latest.workspace_name} ({latest.timestamp})]"
+        )
+        lines = [header]
+        if latest.user_goal:
+            lines.append(f"- Goal: {latest.user_goal}")
+        if latest.modified_files:
+            lines.append(f"- Files: {', '.join(latest.modified_files)}")
+        if latest.summary_points:
+            lines.append(f"- Progress: {' | '.join(latest.summary_points)}")
+        if latest.focus_points:
+            lines.append(f"- Focus: {' | '.join(latest.focus_points)}")
+        text_block = "\n".join(lines) + "\n\n"
+
+        self.adapter.set_clipboard_text(text_block)
+        try:
+            from pynput.keyboard import Controller, Key  # type: ignore[import-not-found]
+
+            kb = Controller()
+            time.sleep(0.15)
+            mod_key = Key.cmd if sys.platform == "darwin" else Key.ctrl
+            with kb.pressed(mod_key):
+                kb.tap("v")
+        except Exception:
+            if self.config.notifications_enabled:
+                msg = (
+                    "已复制最新 Antigravity 上下文到剪贴板，按 Ctrl+V 即可粘贴。"
+                    if self.config.language == "zh-CN"
+                    else "Copied latest Antigravity context to clipboard (Ctrl+V to paste)."
+                )
+                self.adapter.notify("Gemini Hub", msg)
 
     def _poll_loop(self) -> None:
         backend = self.httpd.backend
@@ -421,6 +467,12 @@ class GeminiHubDaemon:
                 self._on_global_hotkey,
                 lang=self.config.language,
             )
+            if self.config.paste_hotkey:
+                self.paste_hotkey_status = self.adapter.start_hotkey_listener(
+                    self.config.paste_hotkey,
+                    self._on_paste_context_hotkey,
+                    lang=self.config.language,
+                )
         if self.enable_poll and isinstance(self.httpd.backend, PureAPIBackend):
             self._poll_thread = threading.Thread(target=self._poll_loop, daemon=True)
             self._poll_thread.start()
@@ -432,6 +484,8 @@ class GeminiHubDaemon:
         self._stop_event.set()
         if self.hotkey_status is not None:
             self.hotkey_status.stop()
+        if self.paste_hotkey_status is not None:
+            self.paste_hotkey_status.stop()
         self.httpd.shutdown()
         self.httpd.server_close()
         if self._http_thread is not None:
@@ -462,8 +516,17 @@ def run_daemon_blocking(
             daemon._on_global_hotkey,
             lang=config.language,
         )
+        if config.paste_hotkey:
+            daemon.paste_hotkey_status = daemon.adapter.start_hotkey_listener(
+                config.paste_hotkey,
+                daemon._on_paste_context_hotkey,
+                lang=config.language,
+            )
         if daemon.hotkey_status.active:
-            print(f"Global hotkey active: {daemon.hotkey_status.hotkey}")
+            print(
+                f"Global hotkeys active: push={daemon.hotkey_status.hotkey}, "
+                f"paste={config.paste_hotkey}"
+            )
         elif daemon.hotkey_status.guidance:
             print(f"Hotkey note: {daemon.hotkey_status.guidance}")
 
@@ -590,6 +653,10 @@ def start_daemon_detached(
 
     adapter = get_platform_adapter()
     popen_kwargs = adapter.build_background_popen_kwargs()
+    child_env = os.environ.copy()
+    child_env["PYTHONIOENCODING"] = "utf-8"
+    child_env["PYTHONUTF8"] = "1"
+    popen_kwargs["env"] = child_env
     log_fh = open(log_path, "a", encoding="utf-8")
     try:
         popen_kwargs["stdout"] = log_fh
