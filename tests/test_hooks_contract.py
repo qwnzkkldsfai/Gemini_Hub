@@ -347,4 +347,26 @@ def test_hook_subprocess_emits_utf8_with_cjk_and_astral_emojis_on_windows_pipe(
     assert "⚡ 刚刚 🟢 最新交接 📁 Gemini_Hub" in injected_msg
 
 
+def test_background_agent_mid_turn_loop_does_not_steal_untargeted_notes(
+    isolated_hub_env: dict[str, Path],
+) -> None:
+    """When multiple Antigravity windows are open, a background window mid-tool-loop
+    (invocationNum > 1) must not steal an untargeted note meant for the user's next prompt."""
+    hub_dir = isolated_hub_env["hub_dir"]
+    cfg = HubConfig(language="zh-CN", storage_mode="local_sync", hub_dir=str(hub_dir))
+    cfg.save()
+
+    backend = LocalSyncBackend(hub_dir)
+    backend.push_note("For whichever window I talk to next", source_device="PC", workspace_hint="")
+
+    # Window A is in the middle of an autonomous tool loop (invocationNum = 8) -> must NOT steal!
+    out_bg = handle_read_hook({"conversationId": "bg-goal", "invocationNum": 8, "workspacePaths": ["/other"]})
+    assert out_bg == {"injectSteps": []}
+
+    # Window B receives a fresh user prompt (invocationNum = 1) -> consumes & injects!
+    out_fg = handle_read_hook({"conversationId": "fg-chat", "invocationNum": 1, "workspacePaths": ["/here"]})
+    assert len(out_fg["injectSteps"]) == 1  # type: ignore[arg-type]
+
+
+
 

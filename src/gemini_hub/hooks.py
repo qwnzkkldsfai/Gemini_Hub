@@ -175,6 +175,8 @@ def handle_read_hook(stdin_payload: dict[str, object]) -> dict[str, object]:
     md_names.sort()
     raw_wps = stdin_payload.get("workspacePaths")
     workspace_paths = [str(p) for p in raw_wps] if isinstance(raw_wps, list) else []
+    inv_num = stdin_payload.get("invocationNum")
+    is_mid_turn_loop = isinstance(inv_num, int) and inv_num > 1
 
     consumed_items: list[tuple[dict[str, str], str]] = []
     archive_created = False
@@ -188,7 +190,12 @@ def handle_read_hook(stdin_payload: dict[str, object]) -> dict[str, object]:
             continue
 
         meta, body = _fast_parse_frontmatter(raw_text)
-        if not _matches_workspace(meta.get("workspace_hint", ""), workspace_paths):
+        ws_hint = meta.get("workspace_hint", "").strip()
+        # Prevent background windows mid-tool-loop (invocationNum > 1) from stealing
+        # untargeted notes meant for the window where the user next submits a prompt.
+        if is_mid_turn_loop and not ws_hint:
+            continue
+        if not _matches_workspace(ws_hint, workspace_paths):
             continue
 
         if not archive_created:
