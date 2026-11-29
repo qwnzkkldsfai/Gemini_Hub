@@ -67,9 +67,10 @@ flowchart LR
 2. **Turn-Aligned Multi-Turn Summarizer (`summarizer.py`)**:
    - Reads only newly appended bytes of `transcript.jsonl`, pairs user intents with AI conclusions within the same turn (preserving the last 3 `[Turn 1..3] Q -> A` exchanges), supports optional Gemini Flash LLM summarization via `GEMINI_API_KEY`, and degrades gracefully to a zero-cost deterministic rule engine.
    - Wraps injected context in `<antigravity_context>...</antigravity_context>` tags so Gemini cleanly separates background IDE state from your current prompt.
-3. **Symmetric Global Hotkeys (`Alt + Shift + J` Inject / `Alt + Shift + H` Push)**:
-   - **`Alt + Shift + J`**: Focus any input box in **Gemini Web**, **Gemini Desktop**, or **Chrome Sidebar** and press `Alt + Shift + J` to paste your latest Antigravity context in `0.05s`!
-   - **`Alt + Shift + H`**: Copy any text in Gemini Desktop or another app and press `Alt + Shift + H` to push it straight into the Antigravity inbox.
+3. **Kernel-Level Zero-Lag Symmetric Hotkeys (`Alt + Shift + J` Copy Context / `Alt + Shift + H` Push)**:
+   - Uses native Win32 `user32.RegisterHotKey` on Windows (zero low-level `WH_KEYBOARD_LL` keyboard hooks—never stalls the OS input queue):
+   - **`Alt + Shift + J`**: Instantly copies your latest `<antigravity_context>` block to the clipboard so you can `Ctrl+V` / `Cmd+V` into **Gemini Web**, **Gemini Desktop**, or **Chrome Sidebar**!
+   - **`Alt + Shift + H`**: Copy any text in Gemini Desktop, Chrome Sidebar, or another app and press `Alt + Shift + H` to push it straight into the Antigravity inbox.
 4. **Multi-Note Queue, One-Click Recall & Multi-Window Anti-Steal Guard**:
    - Push multiple notes in a row—they queue chronologically in `inbox/` and merge into a single structured `Note #1..#N` `System Message` on your next Antigravity prompt (with one-click `↩ Recall` in the extension popup to undo the latest unread note).
    - **Multi-Window Anti-Steal Protection**: Background Antigravity windows running autonomous `/goal` tool loops (`invocationNum > 1`) never snatch untargeted inbox notes meant for the foreground window where you next press Enter.
@@ -125,11 +126,12 @@ gemini-hub daemon stop       # Stop background daemon cleanly
 gemini-hub doctor            # Run 5-point end-to-end health diagnostics
 ```
 
-### Step 4: Load the Chrome / Edge / Brave Companion Extension (Manifest V3)
+### Step 4: Load & Pin the Chrome / Edge / Brave Companion Extension (Manifest V3)
 
 1. Open `chrome://extensions` (or `edge://extensions`) and enable **Developer mode** (top right).
 2. Click **Load unpacked** and select the [`extension/`](./extension) directory in this repository.
-3. Refresh any open `https://gemini.google.com` tab (`F5`) once.
+3. Click the **🧩 Extensions** puzzle icon in your browser toolbar and click **📌 Pin** next to **Gemini Hub Companion** to keep the blue-and-gold **⚡** icon visible.
+4. Refresh any open `https://gemini.google.com` tab (`F5`) once. *(Zero `"scripting"` tab-injection permissions—100% safe alongside Chrome's `Auto Browse` / `Glic` Side Panel!)*
 
 ---
 
@@ -139,21 +141,25 @@ gemini-hub doctor            # Run 5-point end-to-end health diagnostics
 
 Every time an Antigravity turn finishes, the `Stop` hook updates your local cache and `GeminiHub/⚡ Gemini Hub - Now.md`. In Gemini:
 
-- **Method A — Press `Alt + Shift + J` (Fastest · Works in Web, Gemini Desktop & Chrome Sidebar)**:
-  Click inside any Gemini chat input box and press **`Alt + Shift + J`**—your latest `<antigravity_context>` block is pasted in `0.05s` with zero cloud Drive lookup latency!
-- **Method B — Type `/hub` + `Tab` on `gemini.google.com` (or click `📋 Copy Now Context` in Popup)**:
+- **Method A — Press `Alt + Shift + J` (Works in Web, Gemini Desktop & Chrome Sidebar)**:
+  Press **`Alt + Shift + J`** (or click **`📋 Copy Now Context`** in the ⚡ toolbar popup) to copy your latest `<antigravity_context>` block, then press `Ctrl+V` / `Cmd+V` inside any Gemini chat box!
+- **Method B — Type `/hub` + `Tab` on `gemini.google.com`**:
   Typing `/hub` in the Gemini Web prompt shows a subtle floating pill; press **`Tab`** to expand your latest context inline in `< 10ms`.
 - **Method C — Cloud `@Google Drive` Lookup (Cross-Device / Mobile)**:
   Run `gemini-hub skill` to copy a safety-compliant Saved Info note and open [Gemini Saved Info](https://gemini.google.com/saved-info) (or create a custom [Gem](https://gemini.google.com/gems/create)), then ask `@Google Drive` to read `Gemini Hub Now` (or attach `⚡ Gemini Hub - Now.md` via `+ → Add from Drive`).
 
-### 2. Send Context Back to Antigravity (4 Entry Points, Supports Multi-Note Queuing)
+### 2. Send Context Back to Antigravity (5 Entry Points, Supports Multi-Note Queuing)
 
 Queue one or many notes—on your next prompt in Antigravity, all queued notes are merged in chronological order and injected automatically in `< 50ms`:
 
 1. **Gemini Web Inline Pill**: Click the right-aligned **⚡ Send to Hub** button beneath any completed Gemini response.
-2. **Any Webpage Selection**: Highlight text on GitHub, docs, or StackOverflow and press **`Alt + Shift + S`** (or use the toolbar ⚡ popup to attach a custom note, set a `Workspace Hint`, or click `↩ Recall` to withdraw the last unread note).
-3. **Gemini Desktop / Native Apps**: Copy text and press **`Alt + Shift + H`**.
-4. **Gemini Mobile App (iPhone / Android Away from Desk)**:
+2. **Chrome Native Sidebar (`Gemini in Chrome` / `Auto Browse`) Combo**:
+   - Sessions using Chrome's privileged `Auto Browse` side panel often do not appear in `gemini.google.com` web history. Click the native **📋 Copy** icon in the Sidebar, then either:
+     - Press **`Alt + Shift + H`** directly, OR
+     - Click the toolbar **⚡ icon** → **`📥 Paste Clipboard`** → **`Ctrl + Enter`** to bundle the Sidebar reply together with the active left-tab URL and an optional note!
+3. **Any Webpage Selection**: Highlight text on GitHub or docs and right-click → **`⚡ Send to Gemini Hub`** (or copy and press **`Alt + Shift + S`**; click `↩ Recall` in the popup to undo the latest unread note).
+4. **Gemini Desktop / Native Apps**: Copy text and press **`Alt + Shift + H`**.
+5. **Gemini Mobile App (iPhone / Android Away from Desk)**:
    - **iOS**: Create a 2-action **Shortcut** enabled in the Share Sheet (*Receive Text from Share Sheet* → *Save File* to `Google Drive/GeminiHub/inbox/mobile_date.txt`). Tap **Share → Send to Gemini Hub** on any mobile Gemini reply!
    - **Android**: Tap **Share → Save to Drive** into `GeminiHub/inbox/` as `.txt` or `.md`.
    - Google Drive syncs your mobile notes to your PC in the background, ready for automatic injection as soon as you sit back down at Antigravity!

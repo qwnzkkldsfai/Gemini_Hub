@@ -67,9 +67,10 @@ flowchart LR
 2. **多轮问答同轮对齐摘要（`summarizer.py`）**：
    - 按字节游标增量解析 `transcript.jsonl`，将每轮「用户诉求 → AI 结论」严格配对（自动保留最近 3 轮 `[轮次 1~3] Q -> A` 脉络），支持 `GEMINI_API_KEY` 调用 Gemini Flash 模型提炼，无 Key 时自动无缝降级为零成本确定性规则引擎。
    - 注入 Gemini 的上下文自动包裹 `<antigravity_context>...</antigravity_context>` 边界标签，防止模型将历史背景误认为当前轮提问。
-3. **一对全局对称快捷键（`Alt + Shift + J` 注入 / `Alt + Shift + H` 回传）**：
-   - **`Alt + Shift + J`**：无论光标在 **Gemini 网页端**、**Gemini Desktop 桌面端** 还是 **Chrome 原生边栏**，按下后 `0.05 秒` 直接将最新 Antigravity 进展粘贴进当前输入框！
-   - **`Alt + Shift + H`**：在任意桌面软件复制文字后按下，一键打包投递进 Antigravity 收件箱并弹出轻量系统通知。
+3. **一对内核级零延迟对称快捷键（`Alt + Shift + J` 取进展 / `Alt + Shift + H` 回传）**：
+   - Windows 端底层直接调用系统内核 **`user32.RegisterHotKey` 异步消息接口**（零低级键盘钩子拦截、零 CPU 占用，绝不拖慢系统键鼠响应）：
+   - **`Alt + Shift + J`**：按下瞬间将最新 Antigravity 进展（包裹 `<antigravity_context>` 标签）写入系统剪贴板，在 **Gemini 网页端 / Desktop 端 / 浏览器边栏** 直接 **`Ctrl + V`** 即可秒贴！
+   - **`Alt + Shift + H`**：在任意桌面软件或 Chrome 边栏复制文字后按下，一键打包投递进 Antigravity 收件箱并弹出轻量通知。
 4. **多纸条连续排队、一键撤回（Recall）与多窗口防抢食保护**：
    - 支持连续投递多条纸条，按微秒级时间戳自动排队，回到 Antigravity 发话时按顺序合并为 `纸条 #1..#N` 一次性注入并移入 `archive/inbox/`；投错可随时在扩展弹窗点击 `↩ Recall` 撤回最新一条重编。
    - **多窗口防抢食锁**：当你同时开着多个 Antigravity 窗口跑后台 `/goal` 自动循环时（`invocationNum > 1`），后台循环绝不会半路截胡未指定项目的纸条，确保纸条精准落入你下一个手动发话的前台窗口（亦可在弹窗填写 `Workspace Hint` 定向投递）。
@@ -127,12 +128,13 @@ gemini-hub daemon stop       # 优雅停止后台守护进程
 gemini-hub doctor            # 一键运行 5 项全链路环境体检
 ```
 
-### 第 4 步：加载 Chrome / Edge / Brave 伴侣扩展（Manifest V3）
+### 第 4 步：加载并固定 Chrome / Edge / Brave 伴侣扩展（Manifest V3）
 
 1. 浏览器地址栏打开 `chrome://extensions`（Edge 打开 `edge://extensions`）；
 2. 开启右上角 **开发者模式（Developer mode）**；
 3. 点击左上角 **加载已解压的扩展程序（Load unpacked）**，选择本仓库下的 `extension/` 文件夹；
-4. 若之前已打开 `https://gemini.google.com` 标签页，按一次 **`F5`** 刷新页面即可激活。
+4. 点击浏览器地址栏最右侧的 **🧩 拼图图标（扩展程序）**，找到蓝底金闪电图标的 **Gemini Hub Companion**，点击右侧 **📌 图钉固定到工具栏**；
+5. 若之前已打开 `https://gemini.google.com` 标签页，按一次 **`F5`** 刷新页面即可激活（扩展全中文本地化，且不申请 `scripting` 动态注入权限，与 Chrome 实验性 `Auto Browse` 边栏 100% 零冲突兼容）。
 
 ---
 
@@ -142,23 +144,27 @@ gemini-hub doctor            # 一键运行 5 项全链路环境体检
 
 每次 Antigravity 完成一轮回答停手时，`Stop` Hook 已经在后台静默更新好了本机缓存与云盘中的 `GeminiHub/⚡ 刚刚 (Gemini Hub Now).md`。切到 Gemini 时：
 
-1. **方式 A — 全局快捷键 `Alt + Shift + J`（最推荐 · 网页端 / Desktop / 浏览器边栏三端 0.05 秒通杀）**：
-   - 把光标点进 **Gemini 网页版**、**Gemini Desktop** 或 **Chrome 浏览器边栏** 的聊天输入框；
-   - 按下 **`Alt + Shift + J`**，最新进展（自动包裹 `<antigravity_context>` 标签）瞬间粘贴进输入框，紧接着输入你的问题回车即可！
-2. **方式 B — 网页版输入框敲 `/hub` + `Tab`（或点扩展弹窗 `📋 Copy Now Context`）**：
-   - 在 `gemini.google.com` 输入框敲 `/hub` 会浮现深色提示胶囊，按一下 **`Tab` 键**即刻原地展开最新上下文。
-3. **方式 C — 云盘 `@Google Drive` 跨设备读取（适合平板 / 手机 / 另一台未开编译环境的设备）**：
+1. **方式 A — 全局快捷键 `Alt + Shift + J`（最推荐 · 网页端 / Desktop / 浏览器边栏三端通用）**：
+   - 按下 **`Alt + Shift + J`** 将最新 `<antigravity_context>` 进展秒存至剪贴板（也可点右上角 ⚡ 弹窗顶部的 **`📋 复制最新进展`**）；
+   - 在 **Gemini 网页版**、**Gemini Desktop** 或 **Chrome 浏览器边栏** 输入框按 **`Ctrl + V`** 粘贴并输入你的问题即可！
+2. **方式 B — 网页版输入框敲 `/hub` + `Tab`**：
+   - 在 `gemini.google.com` 输入框敲 `/hub` 会浮现深色提示胶囊，按一下 **`Tab` 键**即刻在输入框内 `0ms` 原地展开最新上下文。
+3. **方式 C — 云盘 `@Google Drive` 跨设备读取（适合平板 / 手机 / 另一台设备）**：
    - 运行 `gemini-hub skill` 可一键将符合 Google 安全规范的进度文件记忆说明复制到剪贴板并打开 [Gemini 已保存的信息](https://gemini.google.com/saved-info)（粘贴保存一次即可，或在 [Gems](https://gemini.google.com/gems/create) 中创建专属助手）；
    - 在任意设备输入 `@Google Drive 读取 Gemini Hub Now`（或点 `+` 从云端硬盘选择 `⚡ 刚刚 (Gemini Hub Now).md`）即可直接读取。
 
-### 场景 2：把 Gemini 的方案或网页资料投递回 Antigravity（4 大入口）
+### 场景 2：把 Gemini 的方案或网页资料投递回 Antigravity（5 大入口）
 
 支持**单次或连续多次投递**（多张纸条自动排队合并，回 Antigravity 说任意一句话即在 `< 50ms` 内自动作为 `System Message` 注入当前前台窗口）：
 
-1. **Gemini 网页版一键投递**：点击任意一条已生成完毕的 Gemini 回复右下角最右侧的 **「⚡ 投递到 Hub」** 按钮。
-2. **任意技术网页划词投递**：在 GitHub Issue、文档页选中关键段落，按 **`Alt + Shift + S`**（或右键菜单选择 `⚡ Send to Gemini Hub`；也可点右上角工具栏 ⚡ 图标添加个人备注、填写目标工程名 `Workspace Hint`，或点 `↩ Recall` 撤回刚投递的纸条）。
-3. **Gemini Desktop 等电脑原生软件投递**：点击原生复制图标后，按 **`Alt + Shift + H`**。
-4. **手机端 Gemini App 离座远程投递（iOS / Android）**：
+1. **Gemini 网页版一键胶囊投递**：点击任意一条已生成完毕的 Gemini 回复右下角最右侧的 **「⚡ 投递到 Hub」** 按钮。
+2. **Chrome 原生边栏（`Auto Browse` 专属会话）合体投递**：
+   - Chrome 原生边栏调用 `Auto Browse` 自动操控网页后的会话通常不同步到网页版历史列表。此时直接在右侧边栏点回复底部的**原生「📋 复制」**，有两种当场回传方式：
+     - **纯键盘盲投**：复制后直接按 **`Alt + Shift + H`**；
+     - **连同左侧目标网页 URL + 备注合体投递**：点浏览器右上角 **⚡ 闪电图标** → 点 **`📥 填入剪贴板`** → 按 **`Ctrl + Enter`**（或点 `⚡ 投递到 Hub`），即可将边栏调研结论与左侧当前网页真实 URL 一并打包发回！
+3. **任意技术网页划词投递**：在 GitHub Issue、文档页选中关键段落，**右键菜单选择 `⚡ Send to Gemini Hub`**（或 `Ctrl+C` 复制后按 **`Alt + Shift + S`**，自动附带当前标签页标题与 URL；投错可在 ⚡ 弹窗点 **`↩ 撤回`**）。
+4. **Gemini Desktop 等电脑原生软件投递**：点击原生复制图标后，按 **`Alt + Shift + H`**。
+5. **手机端 Gemini App 离座远程投递（iOS / Android）**：
    - **iPhone**：在系统自带「快捷指令（Shortcuts）」建一个 2 步共享表单动作（接收共享文本 → `存储文件` 到 `Google Drive/GeminiHub/inbox/mobile_日期.txt`）。在外用手机 Gemini App 聊完点 **分享 → 投递到 Gemini Hub**；
    - **Android**：在手机 Gemini App 点 **分享 → 保存到云端硬盘**（存入 `GeminiHub/inbox/` 目录下的 `.txt` 或 `.md`）。
    - 家里的电脑会通过云盘自动同步入箱，等你回到电脑前对 Antigravity 发话时，路上攒的所有灵感一次性全部自动注入！
