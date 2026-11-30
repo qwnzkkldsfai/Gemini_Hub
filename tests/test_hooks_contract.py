@@ -63,7 +63,7 @@ def test_read_hook_contract_and_empty_queue_idempotency(isolated_hub_env: dict[s
     # 1. Empty inbox MUST return {"injectSteps": []}
     stdin_payload = {
         "conversationId": "conv-abc",
-        "workspacePaths": [r"E:\小开发\Gemini_Hub"],
+        "workspacePaths": [r"C:\Projects\Gemini_Hub"],
         "transcriptPath": "",
         "artifactDirectoryPath": "",
         "modelName": "gemini-2.5-pro",

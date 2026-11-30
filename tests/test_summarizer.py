@@ -57,7 +57,7 @@ def test_incremental_byte_cursor_and_truncated_line_recovery(tmp_path: Path) -> 
             "tool_calls": [
                 {
                     "name": "write_file",
-                    "args": {"Path": '"E:\\\\小开发\\\\Gemini_Hub\\\\src\\\\gemini_hub\\\\platform\\\\windows.py"'},
+                    "args": {"Path": '"C:\\\\Projects\\\\Gemini_Hub\\\\src\\\\gemini_hub\\\\platform\\\\windows.py"'},
                 },
                 {
                     "name": "run_command",
@@ -74,7 +74,7 @@ def test_incremental_byte_cursor_and_truncated_line_recovery(tmp_path: Path) -> 
         transcript,
         conv_id,
         cursor_store=cursors,
-        workspace_paths=[r"E:\小开发\Gemini_Hub"],
+        workspace_paths=[r"C:\Projects\Gemini_Hub"],
     )
     assert delta1.events_parsed == 2
     assert delta1.user_intents == ["Implement Windows windowless Stop hook."]

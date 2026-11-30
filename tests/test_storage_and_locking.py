@@ -202,7 +202,7 @@ def test_consume_and_recall_notes(tmp_path: Path) -> None:
     assert backend.consume_unread_notes(workspace_paths=["/Users/dev/OtherProject"]) == []
 
     # Matching workspace consumes n1 and moves it into archive/inbox/
-    consumed = backend.consume_unread_notes(workspace_paths=["E:\\小开发\\Gemini_Hub"])
+    consumed = backend.consume_unread_notes(workspace_paths=["C:\\Projects\\Gemini_Hub"])
     assert len(consumed) == 1
     assert consumed[0].note_id == n1.note_id
     assert backend.list_unread_notes() == []
@@ -218,13 +218,13 @@ def test_consume_and_recall_notes(tmp_path: Path) -> None:
 
 
 def test_multi_machine_registry_reuse_and_merge(tmp_path: Path) -> None:
-    assert normalize_workspace_key(r"E:\小开发\Gemini_Hub\\") == "Gemini_Hub"
+    assert normalize_workspace_key(r"C:\Projects\Gemini_Hub\\") == "Gemini_Hub"
     assert normalize_workspace_key("/home/alice/code/my-app") == "my-app"
 
     state_dir = tmp_path / "state"
     mgr_pc1 = RegistryManager(state_dir)
     reg_pc1 = HubRegistry(now_doc_id="FIXED_NOW_DOC_123", now_doc_title="⚡ 刚刚 (Gemini Hub Now)")
-    reg_pc1.set_project_doc(r"E:\小开发\Gemini_Hub", "PROJ_DOC_GH", "📁 Gemini_Hub", device_name="PC-1")
+    reg_pc1.set_project_doc(r"C:\Projects\Gemini_Hub", "PROJ_DOC_GH", "📁 Gemini_Hub", device_name="PC-1")
     mgr_pc1.save(reg_pc1)
 
     # Simulate PC-2 having created a different project while unaware of PC-1's latest project
