@@ -11,6 +11,18 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square" alt="Python 3.10+" />
   <img src="https://img.shields.io/badge/Chrome_Extension-Manifest_V3-4285F4?style=flat-square" alt="Chrome MV3" />
+  <a href="https://github.com/qwnzkkldsfai/vaultgraph-core"><img src="https://img.shields.io/badge/Sibling_MCP-VaultGraph_Core_v0.1.1-059669?style=flat-square" alt="VaultGraph Core (MIT MCP)" /></a>
+  <a href="https://qwnzkkldsfai.github.io/operation-self-sustain/"><img src="https://img.shields.io/badge/Telemetry_%26_Pro_Kits-Live-6366f1?style=flat-square" alt="Public Live Survival Telemetry & Pro Kits" /></a>
+</p>
+
+<p align="center">
+  <sub>
+    <a href="#related-open-core--pro-companion-tools">Related Open-Core &amp; Pro Companion Tools</a> ·
+    <a href="https://github.com/qwnzkkldsfai/vaultgraph-core">VaultGraph Core (MIT MCP)</a> ·
+    <a href="https://qwnzkkldsfai.github.io/operation-self-sustain/">Live Survival Telemetry &amp; Pro Kits</a> ·
+    <a href="https://ko-fi.com/operation_self_sustain/shop">Ko-fi Shop</a> ·
+    <a href="https://citizenjie.gumroad.com/">Gumroad</a>
+  </sub>
 </p>
 
 ---
@@ -201,6 +213,26 @@ Exposes `save_handoff`, `get_now_context`, and `list_inbox` over standard JSON-R
 
 - **Loopback-Only & Origin Guard**: The HTTP daemon binds strictly to `127.0.0.1:18765`, requires `Bearer` token authentication, blocks `/api/v1/shutdown` from browser origins, and rejects untrusted web `Origin` headers with `403 Forbidden`.
 - **Zero Credential Leakage**: Configurations and optional tokens live in OS-standard user config directories (`0600` permissions on POSIX) and are excluded via `.gitignore`. The Chrome extension requests only `127.0.0.1:18765` and `gemini.google.com`—never `<all_urls>`.
+
+---
+
+## Related Open-Core & Pro Companion Tools
+
+`Gemini_Hub` stays scoped to MIT-licensed local and Google Drive context bridging (hooks, background daemon, Chrome MV3 extension, and stdio MCP). Related open-core tools and optional companion packages:
+
+| Project / Channel | Scope & Technical Details | Links |
+| :--- | :--- | :--- |
+| **[VaultGraph Core](https://github.com/qwnzkkldsfai/vaultgraph-core)** *(MIT Sibling MCP)* | AGPL-free static dependency/AST license scanner (`license-audit`), local Graph+RRF sample retrieval harness (`eval --golden --corpus sample`), and zero-dependency JSON-RPC 2.0 `stdio` MCP server (`mcp-stdio`). Official MCP Registry: `io.github.qwnzkkldsfai/vaultgraph-core` (`v0.1.1`, `active`). | [GitHub Repo](https://github.com/qwnzkkldsfai/vaultgraph-core) |
+| **[Public Live Survival Telemetry & Pro Kits](https://qwnzkkldsfai.github.io/operation-self-sustain/)** | Public operational telemetry ledger and optional Pro companion kits, including the Connect-RPC awakener (`--auto-wake`), Sidecar permission compiler, git-worktree branch isolation and circuit-breaker kits, plus turnkey VaultGraph appliances. | [Telemetry & Pro Kits](https://qwnzkkldsfai.github.io/operation-self-sustain/) |
+| **Storefronts** | Optional packaged Pro kits (`Gemini Hub Pro Kit`, `War-Room Blueprint`, `VaultGraph Appliance / Pro`, and bundle tiers). | [Ko-fi Shop](https://ko-fi.com/operation_self_sustain/shop) · [Gumroad](https://citizenjie.gumroad.com/) |
+
+1-line `uvx` quickstart for `VaultGraph Core` (no local clone required; replace `self-check` with `mcp-stdio` for MCP clients):
+
+```bash
+uvx --from "git+https://github.com/qwnzkkldsfai/vaultgraph-core" vaultgraph self-check
+```
+
+---
 
 ## License
 

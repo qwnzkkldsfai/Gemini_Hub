@@ -11,6 +11,18 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square" alt="Python 3.10+" />
   <img src="https://img.shields.io/badge/Chrome_Extension-Manifest_V3-4285F4?style=flat-square" alt="Chrome MV3" />
+  <a href="https://github.com/qwnzkkldsfai/vaultgraph-core"><img src="https://img.shields.io/badge/Sibling_MCP-VaultGraph_Core_v0.1.1-059669?style=flat-square" alt="VaultGraph Core (MIT MCP)" /></a>
+  <a href="https://qwnzkkldsfai.github.io/operation-self-sustain/"><img src="https://img.shields.io/badge/Telemetry_%26_Pro_Kits-Live-6366f1?style=flat-square" alt="公开实时遥测与 Pro 进阶套件" /></a>
+</p>
+
+<p align="center">
+  <sub>
+    <a href="#关联开源生态与进阶工具">关联开源生态与进阶工具</a> ·
+    <a href="https://github.com/qwnzkkldsfai/vaultgraph-core">VaultGraph Core (MIT MCP)</a> ·
+    <a href="https://qwnzkkldsfai.github.io/operation-self-sustain/">公开实时遥测与 Pro 进阶套件</a> ·
+    <a href="https://ko-fi.com/operation_self_sustain/shop">Ko-fi 商店</a> ·
+    <a href="https://citizenjie.gumroad.com/">Gumroad</a>
+  </sub>
 </p>
 
 ---
@@ -220,6 +232,26 @@ gemini-hub doctor            # 一键运行 5 项全链路环境体检
 ### 安全与隐私承诺
 - **仅监听本地回环 + 严格跨站拦截**：守护进程仅绑定 `127.0.0.1:18765`，启用随机 `Bearer` 令牌握手鉴权与 `Origin` 白名单校验，任何第三方网页发起的跨站请求均直接返回 `403 Forbidden`，严防网页关闭守护进程。
 - **凭据与隐私零泄漏**：所有本地状态与可选凭据均存储在代码仓之外的系统级配置目录（POSIX 强制 `0600` 权限），并在 `.gitignore` 中严格排除；Chrome 扩展遵循最小权限原则，仅声明本地守护端口与 `gemini.google.com`，绝不申请 `<all_urls>`。
+
+---
+
+## 关联开源生态与进阶工具
+
+`Gemini_Hub` 本体始终保持轻量化 MIT 开源定位（聚焦本地与云盘上下文桥接、后台守护进程、Chrome MV3 扩展与 stdio MCP）。关联开源项目与可选进阶套件如下：
+
+| 项目 / 通道 | 技术定位与核心能力 | 访问入口 |
+| :--- | :--- | :--- |
+| **[VaultGraph Core](https://github.com/qwnzkkldsfai/vaultgraph-core)** *(MIT 兄弟 MCP 服务端)* | 零 AGPL 污染静态依赖/AST 许可证审计器（`license-audit`）、本地 Graph+RRF 样本召回评测框架（`eval --golden --corpus sample`）与零第三方依赖 JSON-RPC 2.0 `stdio` MCP 服务端（`mcp-stdio`）。已在 Official MCP Registry 激活：`io.github.qwnzkkldsfai/vaultgraph-core`（`v0.1.1`，`active`）。 | [GitHub 仓库](https://github.com/qwnzkkldsfai/vaultgraph-core) |
+| **[公开实时遥测与 Pro 进阶套件](https://qwnzkkldsfai.github.io/operation-self-sustain/)** | 公开实时运行遥测看板与可选工程进阶套件目录，涵盖 Connect-RPC 自动唤醒调度器（`--auto-wake`）、Sidecar 权限编译器、Git Worktree 分支隔离与熔断器套件，以及开箱即用的 VaultGraph 一体化套件。 | [遥测看板与 Pro 套件](https://qwnzkkldsfai.github.io/operation-self-sustain/) |
+| **分发商店** | 可选封装进阶套件（`Gemini Hub Pro Kit`、`War-Room Blueprint`、`VaultGraph Appliance / Pro` 及组合档位）的直接获取渠道。 | [Ko-fi 商店](https://ko-fi.com/operation_self_sustain/shop) · [Gumroad](https://citizenjie.gumroad.com/) |
+
+`VaultGraph Core` 零克隆一行 `uvx` 快速体验（自检执行 `self-check`；接入 stdio MCP 客户端可替换为 `mcp-stdio`）：
+
+```bash
+uvx --from "git+https://github.com/qwnzkkldsfai/vaultgraph-core" vaultgraph self-check
+```
+
+---
 
 ## 开源协议
 
