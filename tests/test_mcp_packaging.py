@@ -118,20 +118,22 @@ def test_publish_workflow_and_readmes_consistency() -> None:
         assert "io.github.qwnzkkldsfai/gemini-hub" in doc
         assert "https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub" not in doc
         assert "ghcr.io/qwnzkkldsfai/gemini-hub:0.1.2" in doc
-        assert "VaultGraph_Core_v0.1.5" in doc
+        assert "VaultGraph_Core_v0.1.6" in doc
         assert "io.github.qwnzkkldsfai/vaultgraph-core" in doc
         assert "io.github.qwnzkkldsfai/mcpguard-core" in doc
         assert "vaultgraph-core self-check" in doc
         assert "VaultGraph_Core_v0.1.1" not in doc
         assert "VaultGraph_Core_v0.1.2" not in doc
         assert "VaultGraph_Core_v0.1.3" not in doc
-        assert "`v0.1.5`" in doc
-        assert "`v0.1.3`" in doc
+        assert "VaultGraph_Core_v0.1.5" not in doc
+        assert "`v0.1.6`" in doc
+        assert "`v0.1.4`" in doc
         assert "`v0.1.1`" not in doc
         assert "vaultgraph self-check" not in doc
         assert "https://qwnzkkldsfai.github.io/operation-self-sustain/demos/" in doc
         assert "16 Live Client Demos" in doc
-        assert "https://ko-fi.com/operation_self_sustain" in doc
+        assert "https://ko-fi.com/operation_self_sustain/shop" in doc
+        assert "https://citizenjie.gumroad.com/l/vaultgraph-mcpguard-free-eval-pack" in doc
 
 
 def test_mcp_stdio_subprocess_initialize_and_tools_list(isolated_hub_env: dict[str, Path]) -> None:

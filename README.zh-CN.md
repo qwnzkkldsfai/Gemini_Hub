@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square" alt="Python 3.10+" />
   <img src="https://img.shields.io/badge/Chrome_Extension-Manifest_V3-4285F4?style=flat-square" alt="Chrome MV3" />
   <a href="https://registry.modelcontextprotocol.io/?q=io.github.qwnzkkldsfai%2Fgemini-hub"><img src="https://img.shields.io/badge/MCP_Registry-io.github.qwnzkkldsfai%2Fgemini--hub-0f766e?style=flat-square" alt="Official MCP Registry" /></a>
-  <a href="https://github.com/qwnzkkldsfai/vaultgraph-core"><img src="https://img.shields.io/badge/Sibling_MCP-VaultGraph_Core_v0.1.5-059669?style=flat-square" alt="VaultGraph Core (MIT MCP)" /></a>
+  <a href="https://github.com/qwnzkkldsfai/vaultgraph-core"><img src="https://img.shields.io/badge/Sibling_MCP-VaultGraph_Core_v0.1.6-059669?style=flat-square" alt="VaultGraph Core (MIT MCP)" /></a>
   <a href="https://qwnzkkldsfai.github.io/operation-self-sustain/"><img src="https://img.shields.io/badge/Telemetry_%26_Pro_Kits-Live-6366f1?style=flat-square" alt="公开实时遥测与 Pro 进阶套件" /></a>
 </p>
 
@@ -22,7 +22,8 @@
     <a href="#关联开源生态与进阶工具">关联开源生态与进阶工具</a> ·
     <a href="https://github.com/qwnzkkldsfai/vaultgraph-core">VaultGraph Core (MIT MCP)</a> ·
     <a href="https://qwnzkkldsfai.github.io/operation-self-sustain/">公开实时遥测与 Pro 进阶套件</a> ·
-    <a href="https://ko-fi.com/operation_self_sustain">Ko-fi 商店</a> ·
+    <a href="https://citizenjie.gumroad.com/l/vaultgraph-mcpguard-free-eval-pack">免费评测包 ($0+)</a> ·
+    <a href="https://ko-fi.com/operation_self_sustain/shop">Ko-fi 商店</a> ·
     <a href="https://citizenjie.gumroad.com/">Gumroad</a>
   </sub>
 </p>
@@ -276,10 +277,10 @@ docker run -i --rm \
 
 | 项目 / 通道 | 技术定位与核心能力 | 访问入口 |
 | :--- | :--- | :--- |
-| **[VaultGraph Core](https://github.com/qwnzkkldsfai/vaultgraph-core)** *(MIT 兄弟 MCP 服务端)* | 零 AGPL 污染静态依赖/AST 许可证审计器（`license-audit`）、本地 Graph+RRF 样本召回评测框架（`eval --golden --corpus sample`）与零第三方依赖 JSON-RPC 2.0 `stdio` MCP 服务端（`mcp-stdio`）。已在 Official MCP Registry 激活：`io.github.qwnzkkldsfai/vaultgraph-core`（`v0.1.5`，`active`）。 | [GitHub 仓库](https://github.com/qwnzkkldsfai/vaultgraph-core) |
-| **[mcpguard-core](https://github.com/qwnzkkldsfai/mcpguard-core)** *(MIT 兄弟 MCP 服务端)* | 零依赖 MCP 工具投毒与密钥泄漏预检扫描器（`scan-text`、`scan-tools`）、`.mcpb` 桌面一键扩展构建器与 stdio JSON-RPC 2.0 服务端（`mcp-stdio`）。已在 Official MCP Registry 激活：`io.github.qwnzkkldsfai/mcpguard-core`（`v0.1.3`，`active`）。 | [GitHub 仓库](https://github.com/qwnzkkldsfai/mcpguard-core) |
+| **[VaultGraph Core](https://github.com/qwnzkkldsfai/vaultgraph-core)** *(MIT 兄弟 MCP 服务端)* | 零 AGPL 污染静态依赖/AST 许可证审计器（`license-audit`）、本地 Graph+RRF 样本召回评测框架（`eval --golden --corpus sample`）与零第三方依赖 JSON-RPC 2.0 `stdio` MCP 服务端（`mcp-stdio`）。已在 Official MCP Registry 激活：`io.github.qwnzkkldsfai/vaultgraph-core`（`v0.1.6`，`active`）。 | [GitHub 仓库](https://github.com/qwnzkkldsfai/vaultgraph-core) |
+| **[mcpguard-core](https://github.com/qwnzkkldsfai/mcpguard-core)** *(MIT 兄弟 MCP 服务端)* | 零依赖 MCP 工具投毒与密钥泄漏预检扫描器（`scan-text`、`scan-tools`）、`.mcpb` 桌面一键扩展构建器与 stdio JSON-RPC 2.0 服务端（`mcp-stdio`）。已在 Official MCP Registry 激活：`io.github.qwnzkkldsfai/mcpguard-core`（`v0.1.4`，`active`）。 | [GitHub 仓库](https://github.com/qwnzkkldsfai/mcpguard-core) |
 | **[公开实时遥测与 Pro 进阶套件](https://qwnzkkldsfai.github.io/operation-self-sustain/)** | 公开实时运行遥测看板、[16 个实测演示案例（16 Live Client Demos）](https://qwnzkkldsfai.github.io/operation-self-sustain/demos/)与可选工程进阶套件目录，涵盖 Connect-RPC 自动唤醒调度器（`--auto-wake`）、Sidecar 权限编译器、Git Worktree 分支隔离与熔断器套件，以及开箱即用的 VaultGraph 一体化套件。 | [遥测看板与 Pro 套件](https://qwnzkkldsfai.github.io/operation-self-sustain/) · [16 Live Client Demos](https://qwnzkkldsfai.github.io/operation-self-sustain/demos/) |
-| **分发商店** | 可选封装进阶套件（`Gemini Hub Pro Kit`、`War-Room Blueprint`、`VaultGraph Appliance / Pro` 及组合档位）的直接获取渠道。 | [Ko-fi 商店主页](https://ko-fi.com/operation_self_sustain) · [$79 Tier A 直拍](https://ko-fi.com/s/a5413ebffe) · [Gumroad](https://citizenjie.gumroad.com/) |
+| **分发商店** | 即时 **$0+ 免费洁净室评测包（Free Clean-Room Eval Pack）** 试用入口，以及可选封装进阶套件（`Gemini Hub Pro Kit`、`War-Room Blueprint`、`VaultGraph Appliance / Pro` 及组合档位）。 | [$0+ 免费洁净室评测包](https://citizenjie.gumroad.com/l/vaultgraph-mcpguard-free-eval-pack) · [Ko-fi 商店](https://ko-fi.com/operation_self_sustain/shop) · [$79 Tier A 直拍](https://ko-fi.com/s/a5413ebffe) · [Gumroad](https://citizenjie.gumroad.com/) |
 
 `VaultGraph Core` 零克隆一行 `uvx` 快速体验（自检执行 `self-check`；接入 stdio MCP 客户端可替换为 `mcp-stdio`）：
 
@@ -296,4 +297,4 @@ uvx --from "git+https://github.com/qwnzkkldsfai/vaultgraph-core" vaultgraph-core
 ---
 
 需要面向团队工程环境的 **Custom MCP Integration（定制 MCP 集成）**、Google Drive 工作流对接或专属自动化？
-欢迎通过 [Ko-fi](https://ko-fi.com/operation_self_sustain) 支持项目持续维护，或前往 [Ko-fi Commissions](https://ko-fi.com/operation_self_sustain/commissions) 预约定制集成服务。
+可先体验 [$0+ 免费洁净室评测包](https://citizenjie.gumroad.com/l/vaultgraph-mcpguard-free-eval-pack)，前往 [Ko-fi 商店](https://ko-fi.com/operation_self_sustain/shop) 或 [Gumroad](https://citizenjie.gumroad.com/) 获取现成套件，通过 [Ko-fi](https://ko-fi.com/operation_self_sustain) 支持项目持续维护，或前往 [Ko-fi Commissions](https://ko-fi.com/operation_self_sustain/commissions) 提交可选定制集成需求。
