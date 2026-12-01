@@ -27,7 +27,7 @@ def _load_pyproject() -> dict[str, Any]:
 def test_pyproject_init_and_server_json_version_alignment() -> None:
     pyproject = _load_pyproject()
     py_version = pyproject["project"]["version"]
-    assert py_version == "0.1.1"
+    assert py_version == "0.1.2"
     assert gemini_hub.__version__ == py_version
     assert pyproject["project"]["scripts"]["gemini-hub"] == "gemini_hub.cli:main"
 
@@ -117,10 +117,12 @@ def test_publish_workflow_and_readmes_consistency() -> None:
         doc = (REPO_ROOT / doc_name).read_text(encoding="utf-8")
         assert "io.github.qwnzkkldsfai/gemini-hub" in doc
         assert "https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub" in doc
-        assert "ghcr.io/qwnzkkldsfai/gemini-hub:0.1.1" in doc
-        assert "VaultGraph_Core_v0.1.2" in doc
+        assert "ghcr.io/qwnzkkldsfai/gemini-hub:0.1.2" in doc
+        assert "VaultGraph_Core_v0.1.3" in doc
+        assert "io.github.qwnzkkldsfai/mcpguard-core" in doc
         assert "vaultgraph-core self-check" in doc
         assert "VaultGraph_Core_v0.1.1" not in doc
+        assert "VaultGraph_Core_v0.1.2" not in doc
         assert "vaultgraph self-check" not in doc
         assert "https://ko-fi.com/operation_self_sustain" in doc
 
@@ -171,7 +173,7 @@ def test_mcp_stdio_subprocess_initialize_and_tools_list(isolated_hub_env: dict[s
     assert init_resp["id"] == 1
     assert init_resp["result"]["protocolVersion"] == "2024-11-05"
     assert init_resp["result"]["capabilities"] == {"tools": {}}
-    assert init_resp["result"]["serverInfo"] == {"name": "gemini-hub", "version": "0.1.1"}
+    assert init_resp["result"]["serverInfo"] == {"name": "gemini-hub", "version": "0.1.2"}
 
     assert tools_resp["id"] == 2
     tools = tools_resp["result"]["tools"]

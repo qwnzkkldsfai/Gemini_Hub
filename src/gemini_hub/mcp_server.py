@@ -261,7 +261,7 @@ class GeminiHubMCPHandler:
                         "content": [
                             {
                                 "type": "text",
-                                "text": json.dumps(output, indent=2, ensure_ascii=False),
+                                "text": json.dumps(output, indent=2, ensure_ascii=True),
                             }
                         ],
                         "isError": False,
@@ -286,9 +286,9 @@ class GeminiHubMCPHandler:
 
 def _configure_utf8_stdio() -> None:
     """Reconfigure stdin/stdout to UTF-8 so Windows ANSI consoles never emit CP936/GBK bytes."""
-    if hasattr(sys.stdin, "reconfigure"):
+    if sys.stdin is not None and hasattr(sys.stdin, "reconfigure"):
         sys.stdin.reconfigure(encoding="utf-8", errors="replace")
-    if hasattr(sys.stdout, "reconfigure"):
+    if sys.stdout is not None and hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="strict")
 
 
@@ -316,6 +316,6 @@ def run_mcp_stdio_server(config: HubConfig | None = None) -> int:
 
         resp = handler.handle_jsonrpc(req)
         if resp is not None:
-            sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
+            sys.stdout.write(json.dumps(resp, ensure_ascii=True) + "\n")
             sys.stdout.flush()
     return 0
