@@ -280,4 +280,4 @@ Released under the [MIT License](./LICENSE). See [CONTRIBUTING.md](./CONTRIBUTIN
 ---
 
 Need **Custom MCP Integration** for your team's IDE hooks, Google Drive pipelines, or private workflows?
-Support ongoing maintenance or request a custom build via [Ko-fi Custom MCP Integration](https://ko-fi.com/operation_self_sustain).
+Support ongoing maintenance via [Ko-fi](https://ko-fi.com/operation_self_sustain) or request a custom build on [Ko-fi Commissions](https://ko-fi.com/operation_self_sustain/commissions).

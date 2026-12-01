@@ -299,4 +299,4 @@ uvx --from "git+https://github.com/qwnzkkldsfai/vaultgraph-core" vaultgraph-core
 ---
 
 需要面向团队工程环境的 **Custom MCP Integration（定制 MCP 集成）**、Google Drive 工作流对接或专属自动化？
-欢迎通过 [Ko-fi Custom MCP Integration](https://ko-fi.com/operation_self_sustain) 支持项目持续维护或预约定制集成服务。
+欢迎通过 [Ko-fi](https://ko-fi.com/operation_self_sustain) 支持项目持续维护，或前往 [Ko-fi Commissions](https://ko-fi.com/operation_self_sustain/commissions) 预约定制集成服务。

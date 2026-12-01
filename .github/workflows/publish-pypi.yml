@@ -1,0 +1,75 @@
+name: Publish Package to PyPI
+
+on:
+  workflow_dispatch:
+    inputs:
+      use_test_pypi:
+        description: "Publish to TestPyPI instead of PyPI"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: >-
+      Build & Publish to ${{ inputs.use_test_pypi && 'TestPyPI' || 'PyPI' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install package, dev, build, and twine dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]" build twine
+
+      - name: Lint with Ruff
+        run: ruff check .
+
+      - name: Run pytest suite
+        run: pytest -q
+
+      - name: Build wheel and sdist
+        run: |
+          rm -rf dist
+          python -m build
+          ls -la dist
+
+      - name: Check distributions with Twine
+        run: twine check dist/*
+
+      - name: Verify pyproject.toml version matches gemini_hub.__version__
+        run: |
+          python - <<'PY'
+          import tomllib
+          from pathlib import Path
+
+          import gemini_hub
+
+          py_ver = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+          pkg_ver = gemini_hub.__version__
+          assert pkg_ver == py_ver, (
+              f"Version mismatch: pyproject.toml={py_ver!r} != gemini_hub.__version__={pkg_ver!r}"
+          )
+          print(f"Verified version alignment: {py_ver}")
+          PY
+
+      - name: Publish to TestPyPI (OIDC)
+        if: ${{ inputs.use_test_pypi }}
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+      - name: Publish to PyPI (OIDC)
+        if: ${{ !inputs.use_test_pypi }}
+        uses: pypa/gh-action-pypi-publish@release/v1
