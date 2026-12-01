@@ -12,19 +12,17 @@
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square" alt="Python 3.10+" />
   <img src="https://img.shields.io/badge/Chrome_Extension-Manifest_V3-4285F4?style=flat-square" alt="Chrome MV3" />
   <a href="https://registry.modelcontextprotocol.io/?q=io.github.qwnzkkldsfai%2Fgemini-hub"><img src="https://img.shields.io/badge/MCP_Registry-io.github.qwnzkkldsfai%2Fgemini--hub-0f766e?style=flat-square" alt="Official MCP Registry" /></a>
-  <a href="https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub"><img src="https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub/badges/score.svg" alt="Glama MCP Server" /></a>
-  <a href="https://github.com/qwnzkkldsfai/vaultgraph-core"><img src="https://img.shields.io/badge/Sibling_MCP-VaultGraph_Core_v0.1.3-059669?style=flat-square" alt="VaultGraph Core (MIT MCP)" /></a>
+  <a href="https://github.com/qwnzkkldsfai/vaultgraph-core"><img src="https://img.shields.io/badge/Sibling_MCP-VaultGraph_Core_v0.1.5-059669?style=flat-square" alt="VaultGraph Core (MIT MCP)" /></a>
   <a href="https://qwnzkkldsfai.github.io/operation-self-sustain/"><img src="https://img.shields.io/badge/Telemetry_%26_Pro_Kits-Live-6366f1?style=flat-square" alt="Public Live Survival Telemetry & Pro Kits" /></a>
 </p>
 
 <p align="center">
   <sub>
     <a href="https://registry.modelcontextprotocol.io/?q=io.github.qwnzkkldsfai%2Fgemini-hub">Official MCP Registry</a> ·
-    <a href="https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub">Glama Directory</a> ·
     <a href="#related-open-core--pro-companion-tools">Related Open-Core &amp; Pro Companion Tools</a> ·
     <a href="https://github.com/qwnzkkldsfai/vaultgraph-core">VaultGraph Core (MIT MCP)</a> ·
     <a href="https://qwnzkkldsfai.github.io/operation-self-sustain/">Live Survival Telemetry &amp; Pro Kits</a> ·
-    <a href="https://ko-fi.com/operation_self_sustain/shop">Ko-fi Shop</a> ·
+    <a href="https://ko-fi.com/operation_self_sustain">Ko-fi Store</a> ·
     <a href="https://citizenjie.gumroad.com/">Gumroad</a>
   </sub>
 </p>
@@ -199,7 +197,6 @@ Queue one or many notes—on your next prompt in Antigravity, all queued notes a
 ## MCP Server Integration (Claude Code / Cursor / Gemini Desktop)
 
 - **Official MCP Registry**: [`io.github.qwnzkkldsfai/gemini-hub`](https://registry.modelcontextprotocol.io/?q=io.github.qwnzkkldsfai%2Fgemini-hub) (`v0.1.2`, OCI `ghcr.io/qwnzkkldsfai/gemini-hub:0.1.2`)
-- **Glama MCP Directory**: [qwnzkkldsfai/Gemini_Hub on Glama](https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub)
 
 ### Local CLI (`stdio`)
 
@@ -260,10 +257,10 @@ Exposes `save_handoff`, `get_now_context`, and `list_inbox` over standard JSON-R
 
 | Project / Channel | Scope & Technical Details | Links |
 | :--- | :--- | :--- |
-| **[VaultGraph Core](https://github.com/qwnzkkldsfai/vaultgraph-core)** *(MIT Sibling MCP)* | AGPL-free static dependency/AST license scanner (`license-audit`), local Graph+RRF sample retrieval harness (`eval --golden --corpus sample`), and zero-dependency JSON-RPC 2.0 `stdio` MCP server (`mcp-stdio`). Official MCP Registry: `io.github.qwnzkkldsfai/vaultgraph-core` (`v0.1.3`, `active`). | [GitHub Repo](https://github.com/qwnzkkldsfai/vaultgraph-core) |
-| **[mcpguard-core](https://github.com/qwnzkkldsfai/mcpguard-core)** *(MIT Sibling MCP)* | Zero-dependency pre-flight MCP tool-poisoning & secret-leak scanner (`scan-text`, `scan-tools`), signed `.mcpb` desktop extension builder, and JSON-RPC 2.0 `stdio` server (`mcp-stdio`). Official MCP Registry: `io.github.qwnzkkldsfai/mcpguard-core` (`v0.1.1`, `active`). | [GitHub Repo](https://github.com/qwnzkkldsfai/mcpguard-core) |
-| **[Public Live Survival Telemetry & Pro Kits](https://qwnzkkldsfai.github.io/operation-self-sustain/)** | Public operational telemetry ledger and optional Pro companion kits, including the Connect-RPC awakener (`--auto-wake`), Sidecar permission compiler, git-worktree branch isolation and circuit-breaker kits, plus turnkey VaultGraph appliances. | [Telemetry & Pro Kits](https://qwnzkkldsfai.github.io/operation-self-sustain/) |
-| **Storefronts** | Optional packaged Pro kits (`Gemini Hub Pro Kit`, `War-Room Blueprint`, `VaultGraph Appliance / Pro`, and bundle tiers). | [Ko-fi Shop](https://ko-fi.com/operation_self_sustain/shop) · [Gumroad](https://citizenjie.gumroad.com/) |
+| **[VaultGraph Core](https://github.com/qwnzkkldsfai/vaultgraph-core)** *(MIT Sibling MCP)* | AGPL-free static dependency/AST license scanner (`license-audit`), local Graph+RRF sample retrieval harness (`eval --golden --corpus sample`), and zero-dependency JSON-RPC 2.0 `stdio` MCP server (`mcp-stdio`). Official MCP Registry: `io.github.qwnzkkldsfai/vaultgraph-core` (`v0.1.5`, `active`). | [GitHub Repo](https://github.com/qwnzkkldsfai/vaultgraph-core) |
+| **[mcpguard-core](https://github.com/qwnzkkldsfai/mcpguard-core)** *(MIT Sibling MCP)* | Zero-dependency pre-flight MCP tool-poisoning & secret-leak scanner (`scan-text`, `scan-tools`), signed `.mcpb` desktop extension builder, and JSON-RPC 2.0 `stdio` server (`mcp-stdio`). Official MCP Registry: `io.github.qwnzkkldsfai/mcpguard-core` (`v0.1.3`, `active`). | [GitHub Repo](https://github.com/qwnzkkldsfai/mcpguard-core) |
+| **[Public Live Survival Telemetry & Pro Kits](https://qwnzkkldsfai.github.io/operation-self-sustain/)** | Public operational telemetry ledger, [16 Live Client Demos](https://qwnzkkldsfai.github.io/operation-self-sustain/demos/), and optional Pro companion kits, including the Connect-RPC awakener (`--auto-wake`), Sidecar permission compiler, git-worktree branch isolation and circuit-breaker kits, plus turnkey VaultGraph appliances. | [Telemetry & Pro Kits](https://qwnzkkldsfai.github.io/operation-self-sustain/) · [16 Live Client Demos](https://qwnzkkldsfai.github.io/operation-self-sustain/demos/) |
+| **Storefronts** | Optional packaged Pro kits (`Gemini Hub Pro Kit`, `War-Room Blueprint`, `VaultGraph Appliance / Pro`, and bundle tiers). | [Ko-fi Store](https://ko-fi.com/operation_self_sustain) · [Tier A $79](https://ko-fi.com/s/a5413ebffe) · [Gumroad](https://citizenjie.gumroad.com/) |
 
 1-line `uvx` quickstart for `VaultGraph Core` (no local clone required; replace `self-check` with `mcp-stdio` for MCP clients):
 

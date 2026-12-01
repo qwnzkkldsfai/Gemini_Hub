@@ -116,14 +116,21 @@ def test_publish_workflow_and_readmes_consistency() -> None:
     for doc_name in ("README.md", "README.zh-CN.md"):
         doc = (REPO_ROOT / doc_name).read_text(encoding="utf-8")
         assert "io.github.qwnzkkldsfai/gemini-hub" in doc
-        assert "https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub" in doc
+        assert "https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub" not in doc
         assert "ghcr.io/qwnzkkldsfai/gemini-hub:0.1.2" in doc
-        assert "VaultGraph_Core_v0.1.3" in doc
+        assert "VaultGraph_Core_v0.1.5" in doc
+        assert "io.github.qwnzkkldsfai/vaultgraph-core" in doc
         assert "io.github.qwnzkkldsfai/mcpguard-core" in doc
         assert "vaultgraph-core self-check" in doc
         assert "VaultGraph_Core_v0.1.1" not in doc
         assert "VaultGraph_Core_v0.1.2" not in doc
+        assert "VaultGraph_Core_v0.1.3" not in doc
+        assert "`v0.1.5`" in doc
+        assert "`v0.1.3`" in doc
+        assert "`v0.1.1`" not in doc
         assert "vaultgraph self-check" not in doc
+        assert "https://qwnzkkldsfai.github.io/operation-self-sustain/demos/" in doc
+        assert "16 Live Client Demos" in doc
         assert "https://ko-fi.com/operation_self_sustain" in doc
 
 
