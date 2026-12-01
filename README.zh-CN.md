@@ -11,12 +11,16 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square" alt="Python 3.10+" />
   <img src="https://img.shields.io/badge/Chrome_Extension-Manifest_V3-4285F4?style=flat-square" alt="Chrome MV3" />
+  <a href="https://registry.modelcontextprotocol.io/?q=io.github.qwnzkkldsfai%2Fgemini-hub"><img src="https://img.shields.io/badge/MCP_Registry-io.github.qwnzkkldsfai%2Fgemini--hub-0f766e?style=flat-square" alt="Official MCP Registry" /></a>
+  <a href="https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub"><img src="https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub/badges/score.svg" alt="Glama MCP Server" /></a>
   <a href="https://github.com/qwnzkkldsfai/vaultgraph-core"><img src="https://img.shields.io/badge/Sibling_MCP-VaultGraph_Core_v0.1.1-059669?style=flat-square" alt="VaultGraph Core (MIT MCP)" /></a>
   <a href="https://qwnzkkldsfai.github.io/operation-self-sustain/"><img src="https://img.shields.io/badge/Telemetry_%26_Pro_Kits-Live-6366f1?style=flat-square" alt="公开实时遥测与 Pro 进阶套件" /></a>
 </p>
 
 <p align="center">
   <sub>
+    <a href="https://registry.modelcontextprotocol.io/?q=io.github.qwnzkkldsfai%2Fgemini-hub">Official MCP Registry</a> ·
+    <a href="https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub">Glama 收录页</a> ·
     <a href="#关联开源生态与进阶工具">关联开源生态与进阶工具</a> ·
     <a href="https://github.com/qwnzkkldsfai/vaultgraph-core">VaultGraph Core (MIT MCP)</a> ·
     <a href="https://qwnzkkldsfai.github.io/operation-self-sustain/">公开实时遥测与 Pro 进阶套件</a> ·
@@ -199,6 +203,11 @@ gemini-hub doctor            # 一键运行 5 项全链路环境体检
 
 ## 六、 接入 MCP Server（Claude Code / Cursor / Gemini Desktop 通用）
 
+- **Official MCP Registry**：[`io.github.qwnzkkldsfai/gemini-hub`](https://registry.modelcontextprotocol.io/?q=io.github.qwnzkkldsfai%2Fgemini-hub)（`v0.1.1`，OCI 镜像 `ghcr.io/qwnzkkldsfai/gemini-hub:0.1.1`）
+- **Glama MCP 收录页**：[qwnzkkldsfai/Gemini_Hub on Glama](https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub)
+
+### 方式 A：本地 CLI（`stdio`）
+
 `gemini-hub` 内置标准 stdio **MCP Server**，暴露 `save_handoff`、`get_now_context`、`list_inbox` 三个工具：
 
 ```json
@@ -207,6 +216,35 @@ gemini-hub doctor            # 一键运行 5 项全链路环境体检
     "gemini-hub": {
       "command": "gemini-hub",
       "args": ["mcp"]
+    }
+  }
+}
+```
+
+### 方式 B：Docker MCP 快速启动（免本地 Python 环境）
+
+```bash
+docker run -i --rm \
+  -e GEMINI_HUB_CONFIG_DIR=/data/config \
+  -e GEMINI_HUB_CACHE_DIR=/data/cache \
+  -v gemini-hub-data:/data \
+  ghcr.io/qwnzkkldsfai/gemini-hub:0.1.1
+```
+
+也可直接在客户端 `mcpServers` 中配置 Docker 容器：
+
+```json
+{
+  "mcpServers": {
+    "gemini-hub": {
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm",
+        "-e", "GEMINI_HUB_CONFIG_DIR=/data/config",
+        "-e", "GEMINI_HUB_CACHE_DIR=/data/cache",
+        "-v", "gemini-hub-data:/data",
+        "ghcr.io/qwnzkkldsfai/gemini-hub:0.1.1"
+      ]
     }
   }
 }

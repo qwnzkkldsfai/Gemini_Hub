@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gemini-hub"
-version = "0.1.0"
+version = "0.1.1"
 description = "Cross-platform zero-latency context bridge between Antigravity, Gemini Desktop, and Gemini in Chrome via Google Drive & Docs."
 readme = "README.md"
 license = { text = "MIT" }

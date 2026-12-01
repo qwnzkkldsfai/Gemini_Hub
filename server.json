@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.qwnzkkldsfai/gemini-hub",
+  "title": "Gemini Hub",
+  "description": "Zero-latency context bridge across Antigravity IDE, Gemini Web/Desktop, and Google Drive & Docs",
+  "version": "0.1.1",
+  "websiteUrl": "https://qwnzkkldsfai.github.io/operation-self-sustain/",
+  "repository": {
+    "url": "https://github.com/qwnzkkldsfai/Gemini_Hub",
+    "source": "github",
+    "id": "1475709854"
+  },
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/qwnzkkldsfai/gemini-hub:0.1.1",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

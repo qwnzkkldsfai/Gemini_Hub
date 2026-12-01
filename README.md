@@ -11,12 +11,16 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square" alt="Python 3.10+" />
   <img src="https://img.shields.io/badge/Chrome_Extension-Manifest_V3-4285F4?style=flat-square" alt="Chrome MV3" />
+  <a href="https://registry.modelcontextprotocol.io/?q=io.github.qwnzkkldsfai%2Fgemini-hub"><img src="https://img.shields.io/badge/MCP_Registry-io.github.qwnzkkldsfai%2Fgemini--hub-0f766e?style=flat-square" alt="Official MCP Registry" /></a>
+  <a href="https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub"><img src="https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub/badges/score.svg" alt="Glama MCP Server" /></a>
   <a href="https://github.com/qwnzkkldsfai/vaultgraph-core"><img src="https://img.shields.io/badge/Sibling_MCP-VaultGraph_Core_v0.1.1-059669?style=flat-square" alt="VaultGraph Core (MIT MCP)" /></a>
   <a href="https://qwnzkkldsfai.github.io/operation-self-sustain/"><img src="https://img.shields.io/badge/Telemetry_%26_Pro_Kits-Live-6366f1?style=flat-square" alt="Public Live Survival Telemetry & Pro Kits" /></a>
 </p>
 
 <p align="center">
   <sub>
+    <a href="https://registry.modelcontextprotocol.io/?q=io.github.qwnzkkldsfai%2Fgemini-hub">Official MCP Registry</a> ·
+    <a href="https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub">Glama Directory</a> ·
     <a href="#related-open-core--pro-companion-tools">Related Open-Core &amp; Pro Companion Tools</a> ·
     <a href="https://github.com/qwnzkkldsfai/vaultgraph-core">VaultGraph Core (MIT MCP)</a> ·
     <a href="https://qwnzkkldsfai.github.io/operation-self-sustain/">Live Survival Telemetry &amp; Pro Kits</a> ·
@@ -194,12 +198,46 @@ Queue one or many notes—on your next prompt in Antigravity, all queued notes a
 
 ## MCP Server Integration (Claude Code / Cursor / Gemini Desktop)
 
+- **Official MCP Registry**: [`io.github.qwnzkkldsfai/gemini-hub`](https://registry.modelcontextprotocol.io/?q=io.github.qwnzkkldsfai%2Fgemini-hub) (`v0.1.1`, OCI `ghcr.io/qwnzkkldsfai/gemini-hub:0.1.1`)
+- **Glama MCP Directory**: [qwnzkkldsfai/Gemini_Hub on Glama](https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub)
+
+### Local CLI (`stdio`)
+
 ```json
 {
   "mcpServers": {
     "gemini-hub": {
       "command": "gemini-hub",
       "args": ["mcp"]
+    }
+  }
+}
+```
+
+### Docker MCP Quickstart (Zero Local Python Install)
+
+```bash
+docker run -i --rm \
+  -e GEMINI_HUB_CONFIG_DIR=/data/config \
+  -e GEMINI_HUB_CACHE_DIR=/data/cache \
+  -v gemini-hub-data:/data \
+  ghcr.io/qwnzkkldsfai/gemini-hub:0.1.1
+```
+
+Or configure the container directly in `mcpServers`:
+
+```json
+{
+  "mcpServers": {
+    "gemini-hub": {
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm",
+        "-e", "GEMINI_HUB_CONFIG_DIR=/data/config",
+        "-e", "GEMINI_HUB_CACHE_DIR=/data/cache",
+        "-v", "gemini-hub-data:/data",
+        "ghcr.io/qwnzkkldsfai/gemini-hub:0.1.1"
+      ]
     }
   }
 }

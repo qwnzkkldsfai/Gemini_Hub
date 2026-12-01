@@ -1,0 +1,224 @@
+name: Publish Release, GHCR Container & Official MCP Registry
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+
+env:
+  MCP_PUBLISHER_VERSION: v1.8.21
+  IMAGE_NAME: ghcr.io/qwnzkkldsfai/gemini-hub
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Set up Node.js (for MV3 Extension JS syntax check)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install package, dev, and build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]" build
+
+      - name: Run lint, bytecode compile, JS syntax, and pytest gate
+        run: |
+          ruff check .
+          python -m compileall -q src tests
+          node --check extension/background.js
+          node --check extension/content_gemini.js
+          node --check extension/popup.js
+          pytest -v
+
+      - name: Verify release version alignment
+        id: meta
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+
+          py_ver = tomllib.loads(Path("pyproject.toml").read_text("utf-8"))["project"]["version"]
+          init_text = Path("src/gemini_hub/__init__.py").read_text("utf-8")
+          match = re.search(r'^__version__\s*=\s*"([^"]+)"', init_text, re.MULTILINE)
+          assert match and match.group(1) == py_ver, f"__init__.py mismatch vs {py_ver}"
+
+          srv = json.loads(Path("server.json").read_text("utf-8"))
+          assert srv["version"] == py_ver, f"server.json version {srv['version']} != {py_ver}"
+
+          expected_oci = f"{os.environ['IMAGE_NAME']}:{py_ver}"
+          assert any(
+              p.get("registryType") == "oci" and p.get("identifier") == expected_oci
+              for p in srv.get("packages", [])
+          ), f"Missing OCI package {expected_oci} in server.json"
+
+          tag = f"v{py_ver}"
+          if os.environ.get("GITHUB_REF_TYPE") == "tag":
+              ref_name = os.environ.get("GITHUB_REF_NAME", "")
+              assert ref_name == tag, f"Tag '{ref_name}' != '{tag}'"
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"version={py_ver}\n")
+              fh.write(f"tag={tag}\n")
+          PY
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push OCI container image to GHCR
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          provenance: false
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.version }}
+            ${{ env.IMAGE_NAME }}:latest
+
+      - name: Smoke-test pushed OCI image stdio MCP handshake
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          image = f"{os.environ['IMAGE_NAME']}:{os.environ['IMG_TAG']}"
+          payload = "\n".join([
+              json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}),
+              json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+              json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+          ]) + "\n"
+          proc = subprocess.run(
+              ["docker", "run", "-i", "--rm", image],
+              input=payload,
+              capture_output=True,
+              text=True,
+              timeout=60,
+              check=True,
+          )
+          lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+          assert len(lines) == 2, lines
+          assert lines[0]["result"]["serverInfo"]["name"] == "gemini-hub"
+          assert lines[0]["result"]["serverInfo"]["version"] == os.environ["IMG_TAG"]
+          tool_names = {t["name"] for t in lines[1]["result"]["tools"]}
+          assert {"save_handoff", "get_now_context", "list_inbox"}.issubset(tool_names)
+          print("DOCKER_MCP_SMOKE_OK:", sorted(tool_names))
+          PY
+        env:
+          IMG_TAG: ${{ steps.meta.outputs.version }}
+
+      - name: Build dist/ wheel and sdist
+        run: |
+          rm -rf dist
+          python -m build --outdir dist
+          ls -la dist
+
+      - name: Publish GitHub Release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.tag }}"
+          VERSION="${{ steps.meta.outputs.version }}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/* --clobber
+          else
+            gh release create "${TAG}" dist/* \
+              --title "Gemini_Hub ${TAG}" \
+              --notes "Cross-platform zero-latency context bridge between Antigravity, Gemini Desktop, and Gemini in Chrome, plus stdio MCP server (${IMAGE_NAME}:${VERSION})."
+          fi
+
+      - name: Validate server.json against Official MCP Registry API
+        run: |
+          python - <<'PY'
+          import json
+          import urllib.request
+          from pathlib import Path
+
+          req = urllib.request.Request(
+              "https://registry.modelcontextprotocol.io/v0/validate",
+              data=Path("server.json").read_bytes(),
+              headers={"Content-Type": "application/json", "User-Agent": "gemini-hub-release/1.0"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=20) as resp:
+              body = json.loads(resp.read().decode("utf-8"))
+          print("MCP_REGISTRY_VALIDATE:", body)
+          assert resp.status == 200 and body.get("valid") is True, body
+          PY
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: Authenticate via GitHub OIDC and publish to Official MCP Registry
+        run: |
+          set -euo pipefail
+          ./mcp-publisher validate
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
+
+      - name: Verify live Official MCP Registry search
+        run: |
+          python - <<'PY'
+          import json
+          import time
+          import urllib.request
+
+          url = "https://registry.modelcontextprotocol.io/v0/servers?search=gemini-hub"
+          expected = "io.github.qwnzkkldsfai/gemini-hub"
+          for attempt in range(1, 5):
+              req = urllib.request.Request(url, headers={"User-Agent": "gemini-hub-release/1.0"})
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  data = json.loads(resp.read().decode("utf-8"))
+              names = [(item.get("server") or item).get("name") for item in data.get("servers", [])]
+              if expected in names:
+                  print("LIVE_MCP_REGISTRY:", json.dumps(data, indent=2))
+                  break
+              if attempt < 4:
+                  time.sleep(5)
+          else:
+              raise AssertionError(f"{expected} not found in live registry search: {names}")
+          PY
