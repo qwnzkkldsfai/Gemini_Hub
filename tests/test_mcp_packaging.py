@@ -118,6 +118,11 @@ def test_publish_workflow_and_readmes_consistency() -> None:
         assert "io.github.qwnzkkldsfai/gemini-hub" in doc
         assert "https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub" in doc
         assert "ghcr.io/qwnzkkldsfai/gemini-hub:0.1.1" in doc
+        assert "VaultGraph_Core_v0.1.2" in doc
+        assert "vaultgraph-core self-check" in doc
+        assert "VaultGraph_Core_v0.1.1" not in doc
+        assert "vaultgraph self-check" not in doc
+        assert "https://ko-fi.com/operation_self_sustain" in doc
 
 
 def test_mcp_stdio_subprocess_initialize_and_tools_list(isolated_hub_env: dict[str, Path]) -> None:
@@ -174,3 +179,166 @@ def test_mcp_stdio_subprocess_initialize_and_tools_list(isolated_hub_env: dict[s
     assert tool_names == {"save_handoff", "get_now_context", "list_inbox"}
     for tool in tools:
         assert tool["inputSchema"]["type"] == "object"
+
+
+def test_mcp_stdio_subprocess_utf8_without_pythonioencoding(
+    isolated_hub_env: dict[str, Path],
+) -> None:
+    """Ensure MCP stdio frames handle CJK + astral emojis on Windows pipes without PYTHONIOENCODING."""
+    from gemini_hub.config import HubConfig
+
+    cfg = HubConfig(
+        language="zh-CN",
+        storage_mode="local_sync",
+        hub_dir=str(isolated_hub_env["hub_dir"]),
+        notifications_enabled=False,
+    )
+    cfg.save()
+
+    env = os.environ.copy()
+    existing_pp = env.get("PYTHONPATH", "")
+    src_dir = str(REPO_ROOT / "src")
+    env["PYTHONPATH"] = f"{src_dir}{os.pathsep}{existing_pp}" if existing_pp else src_dir
+    env.pop("PYTHONUTF8", None)
+    env.pop("PYTHONIOENCODING", None)
+
+    sample_text = "测试中文与 Emoji 管道编码：⚡ 刚刚 🟢 最新交接 📁 Gemini_Hub"
+    requests = (
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "save_handoff",
+                            "arguments": {"summary": sample_text, "workspace": "Gemini_Hub"},
+                        },
+                    },
+                    ensure_ascii=False,
+                ),
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 2,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "save_handoff",
+                            "arguments": {
+                                "summary": sample_text,
+                                "workspace": "Gemini_Hub",
+                                "target": "whiteboard",
+                            },
+                        },
+                    },
+                    ensure_ascii=False,
+                ),
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 3,
+                        "method": "tools/call",
+                        "params": {"name": "list_inbox", "arguments": {"consume": False}},
+                    }
+                ),
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 4,
+                        "method": "tools/call",
+                        "params": {"name": "get_now_context", "arguments": {}},
+                    }
+                ),
+            ]
+        )
+        + "\n"
+    ).encode("utf-8")
+
+    proc = subprocess.run(
+        [sys.executable, "-m", "gemini_hub", "mcp"],
+        cwd=str(REPO_ROOT),
+        env=env,
+        input=requests,
+        capture_output=True,
+        timeout=15,
+    )
+    assert proc.returncode == 0, proc.stderr.decode("utf-8", errors="replace")
+    assert proc.stderr == b""
+
+    stdout_text = proc.stdout.decode("utf-8")
+    responses = [json.loads(line) for line in stdout_text.splitlines() if line.strip()]
+    assert len(responses) == 4
+    assert responses[0]["result"]["isError"] is False
+    assert responses[1]["result"]["isError"] is False
+
+    inbox_payload = json.loads(responses[2]["result"]["content"][0]["text"])
+    assert inbox_payload["count"] == 1
+    assert inbox_payload["notes"][0]["content"] == sample_text
+
+    now_payload = json.loads(responses[3]["result"]["content"][0]["text"])
+    assert now_payload["entries"][0]["summary_points"] == [sample_text]
+
+
+def test_run_mcp_stdio_server_reconfigures_cp936_streams_to_utf8(
+    isolated_hub_env: dict[str, Path],
+    monkeypatch: Any,
+) -> None:
+    """Cross-platform regression test: CP936 TextIOWrapper streams reconfigure to UTF-8."""
+    import io
+
+    from gemini_hub.config import HubConfig
+    from gemini_hub.mcp_server import run_mcp_stdio_server
+
+    cfg = HubConfig(
+        language="zh-CN",
+        storage_mode="local_sync",
+        hub_dir=str(isolated_hub_env["hub_dir"]),
+        notifications_enabled=False,
+    )
+    cfg.save()
+
+    sample_text = "跨平台 CP936 重配置测试：⚡ 🟢 📁"
+    req_bytes = (
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                    "name": "save_handoff",
+                    "arguments": {"summary": sample_text, "workspace": "Gemini_Hub"},
+                },
+            },
+            ensure_ascii=False,
+        )
+        + "\n"
+        + json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {"name": "list_inbox", "arguments": {"consume": False}},
+            }
+        )
+        + "\n"
+    ).encode("utf-8")
+
+    fake_in = io.TextIOWrapper(io.BytesIO(req_bytes), encoding="cp936", errors="strict")
+    out_buf = io.BytesIO()
+    fake_out = io.TextIOWrapper(out_buf, encoding="cp936", errors="strict")
+
+    monkeypatch.setattr(sys, "stdin", fake_in)
+    monkeypatch.setattr(sys, "stdout", fake_out)
+
+    rc = run_mcp_stdio_server(config=cfg)
+    assert rc == 0
+    assert fake_in.encoding.lower() == "utf-8"
+    assert fake_out.encoding.lower() == "utf-8"
+
+    fake_out.flush()
+    frames = [json.loads(line) for line in out_buf.getvalue().decode("utf-8").splitlines() if line.strip()]
+    assert len(frames) == 2
+    assert frames[0]["result"]["isError"] is False
+    inbox_payload = json.loads(frames[1]["result"]["content"][0]["text"])
+    assert inbox_payload["notes"][0]["content"] == sample_text

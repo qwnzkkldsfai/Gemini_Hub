@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/Chrome_Extension-Manifest_V3-4285F4?style=flat-square" alt="Chrome MV3" />
   <a href="https://registry.modelcontextprotocol.io/?q=io.github.qwnzkkldsfai%2Fgemini-hub"><img src="https://img.shields.io/badge/MCP_Registry-io.github.qwnzkkldsfai%2Fgemini--hub-0f766e?style=flat-square" alt="Official MCP Registry" /></a>
   <a href="https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub"><img src="https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub/badges/score.svg" alt="Glama MCP Server" /></a>
-  <a href="https://github.com/qwnzkkldsfai/vaultgraph-core"><img src="https://img.shields.io/badge/Sibling_MCP-VaultGraph_Core_v0.1.1-059669?style=flat-square" alt="VaultGraph Core (MIT MCP)" /></a>
+  <a href="https://github.com/qwnzkkldsfai/vaultgraph-core"><img src="https://img.shields.io/badge/Sibling_MCP-VaultGraph_Core_v0.1.2-059669?style=flat-square" alt="VaultGraph Core (MIT MCP)" /></a>
   <a href="https://qwnzkkldsfai.github.io/operation-self-sustain/"><img src="https://img.shields.io/badge/Telemetry_%26_Pro_Kits-Live-6366f1?style=flat-square" alt="公开实时遥测与 Pro 进阶套件" /></a>
 </p>
 
@@ -279,14 +279,14 @@ docker run -i --rm \
 
 | 项目 / 通道 | 技术定位与核心能力 | 访问入口 |
 | :--- | :--- | :--- |
-| **[VaultGraph Core](https://github.com/qwnzkkldsfai/vaultgraph-core)** *(MIT 兄弟 MCP 服务端)* | 零 AGPL 污染静态依赖/AST 许可证审计器（`license-audit`）、本地 Graph+RRF 样本召回评测框架（`eval --golden --corpus sample`）与零第三方依赖 JSON-RPC 2.0 `stdio` MCP 服务端（`mcp-stdio`）。已在 Official MCP Registry 激活：`io.github.qwnzkkldsfai/vaultgraph-core`（`v0.1.1`，`active`）。 | [GitHub 仓库](https://github.com/qwnzkkldsfai/vaultgraph-core) |
+| **[VaultGraph Core](https://github.com/qwnzkkldsfai/vaultgraph-core)** *(MIT 兄弟 MCP 服务端)* | 零 AGPL 污染静态依赖/AST 许可证审计器（`license-audit`）、本地 Graph+RRF 样本召回评测框架（`eval --golden --corpus sample`）与零第三方依赖 JSON-RPC 2.0 `stdio` MCP 服务端（`mcp-stdio`）。已在 Official MCP Registry 激活：`io.github.qwnzkkldsfai/vaultgraph-core`（`v0.1.2`，`active`）。 | [GitHub 仓库](https://github.com/qwnzkkldsfai/vaultgraph-core) |
 | **[公开实时遥测与 Pro 进阶套件](https://qwnzkkldsfai.github.io/operation-self-sustain/)** | 公开实时运行遥测看板与可选工程进阶套件目录，涵盖 Connect-RPC 自动唤醒调度器（`--auto-wake`）、Sidecar 权限编译器、Git Worktree 分支隔离与熔断器套件，以及开箱即用的 VaultGraph 一体化套件。 | [遥测看板与 Pro 套件](https://qwnzkkldsfai.github.io/operation-self-sustain/) |
 | **分发商店** | 可选封装进阶套件（`Gemini Hub Pro Kit`、`War-Room Blueprint`、`VaultGraph Appliance / Pro` 及组合档位）的直接获取渠道。 | [Ko-fi 商店](https://ko-fi.com/operation_self_sustain/shop) · [Gumroad](https://citizenjie.gumroad.com/) |
 
 `VaultGraph Core` 零克隆一行 `uvx` 快速体验（自检执行 `self-check`；接入 stdio MCP 客户端可替换为 `mcp-stdio`）：
 
 ```bash
-uvx --from "git+https://github.com/qwnzkkldsfai/vaultgraph-core" vaultgraph self-check
+uvx --from "git+https://github.com/qwnzkkldsfai/vaultgraph-core" vaultgraph-core self-check
 ```
 
 ---
@@ -294,3 +294,8 @@ uvx --from "git+https://github.com/qwnzkkldsfai/vaultgraph-core" vaultgraph self
 ## 开源协议
 
 本项目基于 [MIT License](./LICENSE) 开源，欢迎参阅 [CONTRIBUTING.md](./CONTRIBUTING.md) 参与贡献与本地测试。
+
+---
+
+需要面向团队工程环境的 **Custom MCP Integration（定制 MCP 集成）**、Google Drive 工作流对接或专属自动化？
+欢迎通过 [Ko-fi Custom MCP Integration](https://ko-fi.com/operation_self_sustain) 支持项目持续维护或预约定制集成服务。

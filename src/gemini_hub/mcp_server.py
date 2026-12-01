@@ -284,8 +284,17 @@ class GeminiHubMCPHandler:
         }
 
 
+def _configure_utf8_stdio() -> None:
+    """Reconfigure stdin/stdout to UTF-8 so Windows ANSI consoles never emit CP936/GBK bytes."""
+    if hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="strict")
+
+
 def run_mcp_stdio_server(config: HubConfig | None = None) -> int:
     """Run newline-delimited JSON-RPC 2.0 MCP server over stdin/stdout."""
+    _configure_utf8_stdio()
     handler = GeminiHubMCPHandler(config=config)
     for raw_line in sys.stdin:
         stripped = raw_line.strip()
