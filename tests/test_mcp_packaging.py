@@ -131,9 +131,23 @@ def test_publish_workflow_and_readmes_consistency() -> None:
         assert "`v0.1.1`" not in doc
         assert "vaultgraph self-check" not in doc
         assert "https://qwnzkkldsfai.github.io/operation-self-sustain/demos/" in doc
-        assert "16 Live Client Demos" in doc
+        assert "19 Live Client Demos" in doc
+        assert "16 Live Client Demos" not in doc
         assert "https://ko-fi.com/operation_self_sustain/shop" in doc
         assert "https://citizenjie.gumroad.com/l/vaultgraph-mcpguard-free-eval-pack" in doc
+        assert "https://ko-fi.com/s/a5413ebffe" in doc
+        assert "Operation Self-Sustain" in doc
+        assert "Gemini Hub Pro Kit v1.0" in doc
+        assert "https://ko-fi.com/s/02f5e3bf94" in doc
+        assert "https://citizenjie.gumroad.com/l/kbqhtf" in doc
+        assert "All-Access Survivor Pass v1.0" in doc
+        assert "Genesis Survivors Wall" in doc
+        assert "https://ko-fi.com/s/3fe7714d7c" in doc
+        assert "https://citizenjie.gumroad.com/l/tyaap" in doc
+
+    zh_doc = (REPO_ROOT / "README.zh-CN.md").read_text(encoding="utf-8")
+    assert "19 个实测演示案例" in zh_doc
+    assert "16 个实测演示案例" not in zh_doc
 
 
 def test_mcp_stdio_subprocess_initialize_and_tools_list(isolated_hub_env: dict[str, Path]) -> None:
