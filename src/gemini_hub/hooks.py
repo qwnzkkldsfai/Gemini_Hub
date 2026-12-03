@@ -290,8 +290,15 @@ def handle_stop_hook(
 
 
 def format_hook_command(executable_path: str, hook_subcommand: str) -> str:
-    """Format shell-safe hook command quoting executable paths that may contain spaces."""
+    """Format shell-safe hook command quoting executable paths that may contain spaces.
+
+    When passed a Python interpreter path directly, bypass `site.py`/`.pth` startup
+    overhead via `-S` and execute this self-contained stdlib module directly.
+    """
     clean_exe = executable_path.strip().strip('"')
+    base_low = os.path.basename(clean_exe).lower()
+    if base_low.startswith("python"):
+        return f'"{clean_exe}" -S "{os.path.abspath(__file__)}" {hook_subcommand}'
     return f'"{clean_exe}" hook {hook_subcommand}'
 
 
@@ -357,7 +364,8 @@ def merge_antigravity_hooks_file(
 
 def run_hook_cli(hook_args: list[str]) -> int:
     """Fast CLI dispatcher for `gemini-hub hook <event>`."""
-    event = hook_args[0].lower() if hook_args else ""
+    args = hook_args[1:] if hook_args and hook_args[0].lower() == "hook" else hook_args
+    event = args[0].lower() if args else ""
     raw_stdin = ""
     if not sys.stdin.isatty():
         try:

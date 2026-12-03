@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import socket
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -270,6 +271,148 @@ def test_daemon_authenticated_shutdown_and_browser_origin_block(
         # Local CLI stop_running_daemon shuts it down cleanly
         assert stop_running_daemon(cfg, host="127.0.0.1", port=port) is True
         assert probe_running_daemon("127.0.0.1", port, timeout=0.2) is None
+    finally:
+        daemon.stop()
+
+
+def test_daemon_post_rejections_drain_multi_kb_body_without_winsock_rst(
+    isolated_hub_env: dict[str, Path],
+) -> None:
+    """Regression test: repeated 401/403/200 POST requests with multi-KB bodies must drain
+    bounded Content-Length bytes before closing so Windows Winsock never raises WinError 10053/10054."""
+    hub_dir = isolated_hub_env["hub_dir"]
+    cfg = HubConfig(
+        language="en",
+        storage_mode="local_sync",
+        hub_dir=str(hub_dir),
+        notifications_enabled=False,
+    )
+    cfg.save()
+
+    daemon = GeminiHubDaemon(cfg, host="127.0.0.1", port=0, enable_hotkey=False, enable_poll=False)
+    daemon.start_background()
+    base_url = f"http://127.0.0.1:{daemon.bound_port}"
+    multi_kb_body = {"content": "A" * 8192, "title": "Winsock RST Probe"}
+
+    try:
+        rejection_cases: list[tuple[str, dict[str, str] | None, int, bool, int]] = [
+            # (route, headers, expected_status, expected_ok, repeat_count)
+            ("/api/v1/inbox", None, 401, False, 50),
+            ("/api/v1/handshake", {"Origin": "https://gemini.google.com"}, 401, False, 50),
+            (
+                "/api/v1/inbox",
+                {
+                    "Origin": "https://malicious.example.com",
+                    "Authorization": f"Bearer {cfg.auth_token}",
+                },
+                403,
+                False,
+                50,
+            ),
+            ("/api/v1/recall", None, 401, False, 1),
+            (
+                "/api/v1/shutdown",
+                {
+                    "Origin": "chrome-extension://abcdefghijklmnop",
+                    "Authorization": f"Bearer {cfg.auth_token}",
+                },
+                403,
+                False,
+                1,
+            ),
+            ("/api/v1/shutdown", None, 401, False, 1),
+            (
+                "/api/v1/handshake",
+                {
+                    "Origin": "chrome-extension://abcdefghijklmnop",
+                    "X-Gemini-Hub-Client": "mv3-extension",
+                },
+                200,
+                True,
+                1,
+            ),
+            ("/api/v1/recall", {"Authorization": f"Bearer {cfg.auth_token}"}, 200, True, 1),
+        ]
+
+        for route, hdrs, expected_status, expected_ok, repeats in rejection_cases:
+            for _ in range(repeats):
+                code, _, payload = _http_request(
+                    f"{base_url}{route}",
+                    method="POST",
+                    body=multi_kb_body,
+                    headers=hdrs,
+                )
+                assert code == expected_status
+                assert payload["ok"] is expected_ok
+    finally:
+        daemon.stop()
+
+
+def _raw_http_exchange(port: int, raw_request: bytes, *, close_write: bool = False) -> bytes:
+    with socket.create_connection(("127.0.0.1", port), timeout=3.0) as sock:
+        sock.sendall(raw_request)
+        if close_write:
+            sock.shutdown(socket.SHUT_WR)
+        chunks: list[bytes] = []
+        while True:
+            part = sock.recv(4096)
+            if not part:
+                break
+            chunks.append(part)
+        return b"".join(chunks)
+
+
+def test_daemon_drain_handles_invalid_oversized_and_truncated_bodies(
+    isolated_hub_env: dict[str, Path],
+) -> None:
+    """Verify bounded drain skips >MAX_BODY_BYTES or invalid Content-Length and survives early EOF."""
+    hub_dir = isolated_hub_env["hub_dir"]
+    cfg = HubConfig(
+        language="en",
+        storage_mode="local_sync",
+        hub_dir=str(hub_dir),
+        notifications_enabled=False,
+    )
+    cfg.save()
+
+    daemon = GeminiHubDaemon(cfg, host="127.0.0.1", port=0, enable_hotkey=False, enable_poll=False)
+    daemon.start_background()
+    port = daemon.bound_port
+
+    try:
+        # 1. Oversized Content-Length (> MAX_BODY_BYTES) on unauthenticated POST returns 401 immediately
+        raw_oversized = (
+            b"POST /api/v1/inbox HTTP/1.0\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Content-Length: 9999999\r\n"
+            b"\r\n"
+        )
+        resp_oversized = _raw_http_exchange(port, raw_oversized)
+        assert b"401 Unauthorized" in resp_oversized
+
+        # 2. Negative or non-numeric Content-Length on authenticated POST returns 400 cleanly
+        for bad_len in (b"-5", b"not-a-number"):
+            raw_bad = (
+                b"POST /api/v1/inbox HTTP/1.0\r\n"
+                b"Host: 127.0.0.1\r\n"
+                b"Authorization: Bearer " + cfg.auth_token.encode("ascii") + b"\r\n"
+                b"Content-Length: " + bad_len + b"\r\n"
+                b"\r\n"
+            )
+            resp_bad = _raw_http_exchange(port, raw_bad)
+            assert b"400 Bad Request" in resp_bad
+            assert b"Invalid Content-Length" in resp_bad
+
+        # 3. Truncated body (EOF before declared Content-Length) returns 401 cleanly
+        raw_trunc = (
+            b"POST /api/v1/inbox HTTP/1.0\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Content-Length: 8192\r\n"
+            b"\r\n"
+            + b"Z" * 128
+        )
+        resp_trunc = _raw_http_exchange(port, raw_trunc, close_write=True)
+        assert b"401 Unauthorized" in resp_trunc
     finally:
         daemon.stop()
 

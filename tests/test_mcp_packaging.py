@@ -127,7 +127,8 @@ def test_publish_workflow_and_readmes_consistency() -> None:
         assert "VaultGraph_Core_v0.1.3" not in doc
         assert "VaultGraph_Core_v0.1.5" not in doc
         assert "`v0.1.6`" in doc
-        assert "`v0.1.4`" in doc
+        assert "`v0.1.5`" in doc
+        assert "`v0.1.4`" not in doc
         assert "`v0.1.1`" not in doc
         assert "vaultgraph self-check" not in doc
         assert "https://qwnzkkldsfai.github.io/operation-self-sustain/demos/" in doc

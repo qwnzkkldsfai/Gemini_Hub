@@ -10,11 +10,12 @@ dist/
 .eggs/
 wheels/
 
-# Virtual environments
+# Virtual environments & git worktrees
 .venv/
 venv/
 ENV/
 env/
+.worktrees/
 
 # Testing & linting caches
 .pytest_cache/

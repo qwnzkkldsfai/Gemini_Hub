@@ -1,6 +1,6 @@
 """Standard Model Context Protocol (MCP) Server over stdio.
 
-Exposes `save_handoff`, `get_now_context`, and `list_inbox` (plus `recall_inbox`)
+Exposes `save_handoff`, `get_now_context`, and `list_inbox`
 using zero-dependency JSON-RPC 2.0 stdio transport compatible with MCP 2024-11-05+,
 so Gemini Desktop, Claude Code, Cursor, and Antigravity can connect out-of-the-box.
 """

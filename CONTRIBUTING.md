@@ -43,7 +43,7 @@ When modifying `src/gemini_hub/` or `extension/`, please follow these strict inv
 All checks below run automatically in GitHub Actions across `ubuntu-latest`, `macos-latest`, and `windows-latest`:
 
 ```bash
-# 1. Full test suite (7 test modules, including <100ms hook latency benchmark)
+# 1. Full test suite (8 test modules, including <100ms hook latency benchmark)
 pytest -v
 
 # 2. Ruff lint check (zero warnings)

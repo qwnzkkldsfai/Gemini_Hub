@@ -25,6 +25,8 @@ from gemini_hub.platform import HotkeyStatus, PlatformAdapter, get_platform_adap
 from gemini_hub.storage import PureAPIBackend, RegistryManager, create_storage_backend
 
 MAX_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB max payload
+_DRAIN_CHUNK_BYTES = 64 * 1024
+_DRAIN_SOCKET_TIMEOUT_SECONDS = 2.0
 
 
 def is_origin_allowed(origin: str | None) -> bool:
@@ -73,6 +75,10 @@ class GeminiHubRequestHandler(BaseHTTPRequestHandler):
 
     server: GeminiHubHTTPServer  # type: ignore[assignment]
 
+    def parse_request(self) -> bool:
+        self._body_consumed = False
+        return super().parse_request()
+
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         # Silence default stderr access logs to keep daemon quiet
         return
@@ -89,7 +95,82 @@ class GeminiHubRequestHandler(BaseHTTPRequestHandler):
             }
         return {}
 
+    def _parse_content_length(self) -> int | None:
+        """Return non-negative Content-Length, or None when malformed/conflicting."""
+        get_all = getattr(self.headers, "get_all", None)
+        if callable(get_all):
+            raw_values = get_all("Content-Length") or []
+        else:
+            val = self.headers.get("Content-Length")
+            raw_values = [val] if val is not None else []
+        if not raw_values:
+            return 0
+        cleaned = {str(v).strip() for v in raw_values}
+        if len(cleaned) != 1:
+            return None
+        raw = next(iter(cleaned))
+        if not raw:
+            return 0
+        try:
+            length = int(raw)
+        except ValueError:
+            return None
+        if length < 0:
+            return None
+        return length
+
+    def _drain_request_body(self) -> None:
+        """Drain bounded unread request body bytes before closing/responding to prevent Winsock RST."""
+        if getattr(self, "_body_consumed", False):
+            return
+        self._body_consumed = True
+
+        if self.headers.get("Transfer-Encoding"):
+            self.close_connection = True
+            return
+
+        length = self._parse_content_length()
+        if length is None or length > MAX_BODY_BYTES:
+            self.close_connection = True
+            return
+        if length == 0:
+            return
+
+        rfile = getattr(self, "rfile", None)
+        if rfile is None:
+            return
+
+        conn = getattr(self, "connection", None)
+        prev_timeout: float | None = None
+        timeout_overridden = False
+        if conn is not None and hasattr(conn, "gettimeout") and hasattr(conn, "settimeout"):
+            try:
+                prev_timeout = conn.gettimeout()
+                if prev_timeout is None or prev_timeout > _DRAIN_SOCKET_TIMEOUT_SECONDS:
+                    conn.settimeout(_DRAIN_SOCKET_TIMEOUT_SECONDS)
+                    timeout_overridden = True
+            except OSError:
+                pass
+
+        remaining = length
+        try:
+            while remaining > 0:
+                chunk = rfile.read(min(remaining, _DRAIN_CHUNK_BYTES))
+                if not chunk:
+                    self.close_connection = True
+                    break
+                remaining -= len(chunk)
+        except (TimeoutError, OSError):
+            self.close_connection = True
+        finally:
+            if timeout_overridden and conn is not None:
+                try:
+                    conn.settimeout(prev_timeout)
+                except OSError:
+                    pass
+
     def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+        self._drain_request_body()
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -127,21 +208,24 @@ class GeminiHubRequestHandler(BaseHTTPRequestHandler):
         return True
 
     def _read_json_body(self) -> dict[str, Any] | None:
-        length_str = self.headers.get("Content-Length", "0")
-        try:
-            length = int(length_str)
-        except ValueError:
+        length = self._parse_content_length()
+        if length is None:
+            self.close_connection = True
             self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Invalid Content-Length"})
             return None
 
-        if length < 0 or length > MAX_BODY_BYTES:
+        if length > MAX_BODY_BYTES:
+            self.close_connection = True
             self._send_json(
                 HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
                 {"ok": False, "error": "Payload too large"},
             )
             return None
 
+        self._body_consumed = True
         raw = self.rfile.read(length) if length > 0 else b"{}"
+        if length > 0 and len(raw) < length:
+            self.close_connection = True
         try:
             parsed = json.loads(raw.decode("utf-8"))
             if not isinstance(parsed, dict):
@@ -154,6 +238,7 @@ class GeminiHubRequestHandler(BaseHTTPRequestHandler):
     def do_OPTIONS(self) -> None:
         if not self._check_origin():
             return
+        self._drain_request_body()
         self.send_response(HTTPStatus.NO_CONTENT)
         for k, v in self._cors_headers().items():
             self.send_header(k, v)
