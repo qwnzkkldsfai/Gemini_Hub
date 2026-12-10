@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gemini-hub"
-version = "0.1.2"
-description = "Cross-platform zero-latency context bridge between Antigravity, Gemini Desktop, and Gemini in Chrome via Google Drive & Docs."
+version = "0.2.0"
+description = "Zero-daemon on-demand MCP context bridge across Antigravity, Gemini Web/Desktop/Mobile, and Google Drive & Docs."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -20,7 +20,6 @@ keywords = [
     "google-docs",
     "context-handoff",
     "mcp",
-    "chrome-extension",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -45,25 +44,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-hotkey = [
-    "pynput>=1.7.6",
-]
-llm = [
-    "google-genai>=0.3.0",
-]
-mcp = [
-    "mcp>=1.0.0",
-]
-windows = [
-    "winotify>=1.1.0; sys_platform == 'win32'",
-]
 dev = [
     "pytest>=7.4.0",
     "ruff>=0.4.0",
 ]
-all = [
-    "gemini-hub[hotkey,llm,mcp,windows]",
-]
+all = []
 
 [project.urls]
 Homepage = "https://github.com/qwnzkkldsfai/Gemini_Hub"

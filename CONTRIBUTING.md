@@ -1,6 +1,6 @@
 # Contributing to Gemini_Hub
 
-Thank you for your interest in contributing to **Gemini_Hub**! Our goal is to maintain a fast, reliable, cross-platform context bridge across Windows 10/11, macOS 14+, and Linux (X11 & Wayland).
+Thank you for contributing to **Gemini_Hub**! Our goal is to maintain a lightweight, reliable, zero-background MCP context bridge across Windows 10/11, macOS 14+, and Linux (X11 & Wayland).
 
 ## Local Development Setup
 
@@ -23,37 +23,34 @@ Thank you for your interest in contributing to **Gemini_Hub**! Our goal is to ma
 
 ## Engineering Guardrails
 
-When modifying `src/gemini_hub/` or `extension/`, please follow these strict invariants:
+When modifying `src/gemini_hub/` or `tests/`, please follow these invariants:
 
-1. **`< 50ms` Hook Read-Path Budget (`src/gemini_hub/hooks.py` & `cli.py`)**:
-   - **Never** import heavy third-party libraries (`googleapiclient`, `google.genai`, `platformdirs`, `pyperclip`, `pynput`, `mcp`) at the top level of `hooks.py` or before the `hook` fast-path check in `cli.py`.
-   - `gemini-hub hook pre-invocation` and `session-start` must execute using pure Python standard library (`< 100ms` subprocess end-to-end across all OSes).
-2. **Zero Console Flash on Windows**:
-   - Background processes spawned on Windows must always include `CREATE_NO_WINDOW | DETACHED_PROCESS`, and autostart scripts must prefer `pythonw.exe`.
+1. **Zero-Dependency `stdio` MCP Transport (`src/gemini_hub/mcp_server.py`)**:
+   - Keep JSON-RPC 2.0 `stdio` handling pure Python stdlib (do not introduce external `mcp` SDK dependencies).
+   - Always reconfigure `sys.stdin` and `sys.stdout` to UTF-8 so CJK text and astral/BMP symbols (`⚡`, `🟢`, `📁`) never hit Windows `CP936` encoding errors.
+2. **Dual-Channel On-Demand Sync (`storage/` & `gdocs_writer.py`)**:
+   - When `token.json` exists, attach Google Drive/Docs clients on demand so `save_handoff`, `get_now_context`, `list_inbox`, and `pull_gemini_doc` stay synchronized across machines without any background resident process.
+   - Never return raw `.gdoc` shortcut JSON as document text; always parse `doc_id` and either export plain text via OAuth API or instruct the user to run `gemini-hub login`.
 3. **Path Spaces & Atomic Writes**:
    - Always handle file paths containing spaces (e.g., `C:\Users\My Name\...` or `/Users/My Name/...`).
-   - All inbox and state writes must write to a hidden `.tmp` file first and atomically rename via `atomic_replace_with_retry()`.
+   - All inbox, config, and state writes must write to a hidden `.tmp` sibling file first and atomically rename via `atomic_replace_with_retry()`.
+   - `gemini-hub init` must strictly validate existing `mcp_config.json` and `hooks.json` before modifying them—corrupted JSON must fail safely without truncating or overwriting user files.
 4. **Google Docs UTF-16 Indexing**:
    - Google Docs API v1 indices are counted in UTF-16 code units (`utf16_len()`), not Python code points (`len()`), so surrogate-pair emojis (`🟢`, `🕓`, `📁`) never shift style ranges.
-5. **Never Commit Credentials**:
-   - All tests automatically isolate config and cache directories via `conftest.py` (`isolated_hub_env`). Never place real `credentials.json` or `token.json` files inside the repository.
+5. **Never Commit Credentials or Touch Host Configs in Tests**:
+   - `tests/conftest.py` (`isolated_hub_env`) redirects `GEMINI_HUB_CONFIG_DIR`, `GEMINI_HUB_CACHE_DIR`, `GEMINI_HUB_MCP_CONFIG_FILE`, and `GEMINI_HUB_HOOKS_FILE` into `tmp_path`. Never place real `credentials.json` or `token.json` inside the repository.
 
 ## Running Quality Checks Before Opening a PR
 
 All checks below run automatically in GitHub Actions across `ubuntu-latest`, `macos-latest`, and `windows-latest`:
 
 ```bash
-# 1. Full test suite (8 test modules, including <100ms hook latency benchmark)
-pytest -v
+# 1. Ruff lint check (zero warnings)
+uvx ruff check .
 
-# 2. Ruff lint check (zero warnings)
-ruff check .
-
-# 3. Python bytecode compilation check
+# 2. Python bytecode compilation check
 python -m compileall -q src tests
 
-# 4. Chrome Manifest V3 JavaScript syntax validation
-node --check extension/background.js
-node --check extension/content_gemini.js
-node --check extension/popup.js
+# 3. Full pytest suite
+pytest -v
 ```

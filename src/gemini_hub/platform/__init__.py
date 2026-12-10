@@ -4,20 +4,12 @@ from __future__ import annotations
 
 import sys
 
-from gemini_hub.platform.base import HotkeyStatus, PlatformAdapter, ServiceInstallResult
+from gemini_hub.platform.base import PlatformAdapter
 from gemini_hub.platform.linux import LinuxPlatformAdapter
 from gemini_hub.platform.macos import MacOSPlatformAdapter
 from gemini_hub.platform.windows import WindowsPlatformAdapter
 
-__all__ = [
-    "HotkeyStatus",
-    "LinuxPlatformAdapter",
-    "MacOSPlatformAdapter",
-    "PlatformAdapter",
-    "ServiceInstallResult",
-    "WindowsPlatformAdapter",
-    "get_platform_adapter",
-]
+__all__ = ["LinuxPlatformAdapter", "MacOSPlatformAdapter", "PlatformAdapter", "WindowsPlatformAdapter", "get_platform_adapter"]
 
 
 def get_platform_adapter(platform_name: str | None = None) -> PlatformAdapter:

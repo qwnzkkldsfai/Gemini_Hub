@@ -27,7 +27,7 @@ def _load_pyproject() -> dict[str, Any]:
 def test_pyproject_init_and_server_json_version_alignment() -> None:
     pyproject = _load_pyproject()
     py_version = pyproject["project"]["version"]
-    assert py_version == "0.1.2"
+    assert py_version == "0.2.0"
     assert gemini_hub.__version__ == py_version
     assert pyproject["project"]["scripts"]["gemini-hub"] == "gemini_hub.cli:main"
 
@@ -101,7 +101,6 @@ def test_publish_workflow_and_readmes_consistency() -> None:
         "id-token: write",
         "ruff check .",
         "python -m compileall -q src tests",
-        "node --check extension/background.js",
         "pytest -v",
         "ghcr.io/qwnzkkldsfai/gemini-hub",
         "https://registry.modelcontextprotocol.io/v0/validate",
@@ -117,7 +116,7 @@ def test_publish_workflow_and_readmes_consistency() -> None:
         doc = (REPO_ROOT / doc_name).read_text(encoding="utf-8")
         assert "io.github.qwnzkkldsfai/gemini-hub" in doc
         assert "https://glama.ai/mcp/servers/@qwnzkkldsfai/Gemini_Hub" not in doc
-        assert "ghcr.io/qwnzkkldsfai/gemini-hub:0.1.2" in doc
+        assert "ghcr.io/qwnzkkldsfai/gemini-hub:0.2.0" in doc
         assert "VaultGraph_Core_v0.1.6" in doc
         assert "io.github.qwnzkkldsfai/vaultgraph-core" in doc
         assert "io.github.qwnzkkldsfai/mcpguard-core" in doc
@@ -197,12 +196,12 @@ def test_mcp_stdio_subprocess_initialize_and_tools_list(isolated_hub_env: dict[s
     assert init_resp["id"] == 1
     assert init_resp["result"]["protocolVersion"] == "2024-11-05"
     assert init_resp["result"]["capabilities"] == {"tools": {}}
-    assert init_resp["result"]["serverInfo"] == {"name": "gemini-hub", "version": "0.1.2"}
+    assert init_resp["result"]["serverInfo"] == {"name": "gemini-hub", "version": "0.2.0"}
 
     assert tools_resp["id"] == 2
     tools = tools_resp["result"]["tools"]
     tool_names = {tool["name"] for tool in tools}
-    assert tool_names == {"save_handoff", "get_now_context", "list_inbox"}
+    assert tool_names == {"save_handoff", "get_now_context", "list_inbox", "pull_gemini_doc"}
     for tool in tools:
         assert tool["inputSchema"]["type"] == "object"
 
@@ -217,7 +216,6 @@ def test_mcp_stdio_subprocess_utf8_without_pythonioencoding(
         language="zh-CN",
         storage_mode="local_sync",
         hub_dir=str(isolated_hub_env["hub_dir"]),
-        notifications_enabled=False,
     )
     cfg.save()
 
@@ -320,7 +318,6 @@ def test_run_mcp_stdio_server_reconfigures_cp936_streams_to_utf8(
         language="zh-CN",
         storage_mode="local_sync",
         hub_dir=str(isolated_hub_env["hub_dir"]),
-        notifications_enabled=False,
     )
     cfg.save()
 

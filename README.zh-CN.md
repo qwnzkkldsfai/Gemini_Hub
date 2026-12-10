@@ -1,7 +1,7 @@
-# ⚡ Gemini_Hub（跨平台全场景零延迟上下文中枢）
+# ⚡ Gemini_Hub `v0.2.0`（零后台纯 MCP 同账号上下文中枢）
 
 <p align="center">
-  <strong>打通多台电脑 Antigravity 本地工程会话、Gemini 网页端、Gemini Desktop、Chrome 浏览器边栏与手机端 Gemini App 的双向记忆中枢。</strong>
+  <strong>零常驻进程、零浏览器插件、零生命周期钩子——仅凭一个按需唤醒的 <code>stdio</code> MCP，让 Antigravity 与共用同一 Google 账号的 Gemini 网页版、Desktop 桌面端、手机 App、Chrome 侧边栏丝滑双向互通。</strong>
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
   <a href="https://github.com/qwnzkkldsfai/Gemini_Hub/actions"><img src="https://img.shields.io/github/actions/workflow/status/qwnzkkldsfai/Gemini_Hub/ci.yml?branch=main&style=flat-square&label=CI%20%28Win%20%7C%20macOS%20%7C%20Linux%29" alt="CI Status" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square" alt="Python 3.10+" />
-  <img src="https://img.shields.io/badge/Chrome_Extension-Manifest_V3-4285F4?style=flat-square" alt="Chrome MV3" />
+  <img src="https://img.shields.io/badge/MCP-v0.2.0_Pure_Stdio-7c3aed?style=flat-square" alt="MCP v0.2.0" />
   <a href="https://registry.modelcontextprotocol.io/?q=io.github.qwnzkkldsfai%2Fgemini-hub"><img src="https://img.shields.io/badge/MCP_Registry-io.github.qwnzkkldsfai%2Fgemini--hub-0f766e?style=flat-square" alt="Official MCP Registry" /></a>
   <a href="https://github.com/qwnzkkldsfai/vaultgraph-core"><img src="https://img.shields.io/badge/Sibling_MCP-VaultGraph_Core_v0.1.6-059669?style=flat-square" alt="VaultGraph Core (MIT MCP)" /></a>
   <a href="https://qwnzkkldsfai.github.io/operation-self-sustain/"><img src="https://img.shields.io/badge/Telemetry_%26_Pro_Kits-Live-6366f1?style=flat-square" alt="公开实时遥测与 Pro 进阶套件" /></a>
@@ -30,183 +30,157 @@
 
 ---
 
-## 一、 核心痛点与架构全景
+## 一、 核心设计：只要同一个 Google 账号，四端与 IDE 天然互通
 
-日常开发中，我们经常在 **Antigravity（多台 PC 本地 IDE）**、**Gemini 网页版**、**Gemini Desktop 桌面端**、**Chrome 浏览器边栏** 乃至出门在外的 **手机端 Gemini App** 之间频繁切换。Gemini 家族内部共享云端历史，却与 Antigravity 的本地代码会话彻底割裂：
+**Gemini 网页版（`gemini.google.com`）**、**Gemini Desktop 桌面端**、**手机端 Gemini App** 与 **Chrome 浏览器侧边栏**本身共享同一个 Google 账号的云端生态（Google Drive / Google Docs / 已保存的信息），唯独与本地 **Antigravity** 代码会话隔着一堵墙。
 
-| 方案对比 | Antigravity → Gemini 延迟 | 云盘文件污染 | Gemini / 手机 → Antigravity 回传 | Google Cloud 配置门槛 |
-| :--- | :--- | :--- | :--- | :--- |
-| 手动复制粘贴 | 繁琐、频繁打断心流 | 无 | 纯手动粘贴 | 无 |
-| 每轮新建临时云文档 | **卡在 1～3 分钟云盘新文件搜索索引延迟** | 堆积大量重名垃圾文件 | 不支持（`@Google Drive` 只读） | 需繁琐配置 OAuth |
-| **⚡ Gemini_Hub** | **本地热键 `0.05s` 直贴 / 云盘固定文件原地擦写** | **零污染**（1 个固定实时白板 + 按项目归档） | **`< 50ms` 多纸条自动排队合并注入** | **装有云盘客户端时 100% 免鉴权零配置** |
+`Gemini_Hub v0.2.0` 做了一次彻底减法——砍掉旧版所有常驻后台轮询进程、生命周期自动钩子、全局快捷键拦截与未打包浏览器插件，收敛为一个**平时 0% CPU、仅在对话点名时按需读写的标准 4 工具 `stdio` MCP**：
 
-### 核心架构图
+| 维度 | 手动复制粘贴 | 每轮新建临时云文档 | **⚡ Gemini_Hub `v0.2.0`（纯 MCP）** |
+| :--- | :--- | :--- | :--- |
+| **Antigravity → Gemini 四端** | 反复切窗粘贴，打断思路 | **卡在 1～3 分钟新文档搜索索引延迟** | **固定 ID `Now` 白板原地滚动擦写（最近 3 条），秒读不丢历史** |
+| **Gemini 四端 → Antigravity** | 纯手动搬运 | 单向只读，无法回传 | **原生「导出到 Google 文档」直拉正文 + 云盘 `inbox` 队列消费** |
+| **平时后台占用与打扰** | 无 | 无 | **0% CPU、零监听端口、零弹窗钩子、无需装浏览器扩展** |
+| **Google 账号接入成本** | 无 | 每次手动整理目录 | **有桌面云盘即零登录秒通；无客户端或读原生云文档仅需一次 `login`** |
+
+### 工作流全景图
 
 ```mermaid
 flowchart LR
-    subgraph AG["Antigravity (多窗口 / 多台 PC)"]
-        AG_In["SessionStart / PreInvocation Hook (<50ms, 防后台抢食)"]
-        AG_Out["Stop Hook (无窗口异步增量提炼)"]
+    subgraph AG["Antigravity (按需 Stdio MCP · 零后台)"]
+        T1["save_handoff (更新白板 | 投递收件箱)"]
+        T2["get_now_context (读白板 · 本地空时自动拉云端)"]
+        T3["list_inbox (按需同步并归档 .md / .txt)"]
+        T4["pull_gemini_doc (按链接/ID 导正文或列最近云文档)"]
     end
 
-    subgraph Hub["Google Drive 共享中枢 (本地同步盘免鉴权 或 纯 API 镜像)"]
-        Inbox["inbox/*.md & *.txt (支持多纸条排队与撤回)"]
-        NowMD["⚡ 刚刚 (Gemini Hub Now).md (固定文件原地擦写)"]
-        ProjMD["projects/📁 <项目名>.md (按工程自动留底)"]
-        Archive["archive/ (全量会话归档与已消费纸条)"]
+    subgraph Cloud["同一 Google 账号云端中枢 (本地同步盘 + 可选 Drive/Docs API)"]
+        NowDoc["⚡ 刚刚 (Gemini Hub Now) 固定白板"]
+        Inbox["GeminiHub/inbox/*.md & *.txt"]
+        Exported["Gemini 原生「导出到 Google 文档」"]
     end
 
-    subgraph Gem["全端 Gemini 矩阵"]
-        GChrome["Gemini 网页版 (右侧⚡胶囊 / 输入框 /hub+Tab)"]
-        GDesk["Gemini Desktop & 浏览器边栏 (Alt+Shift+J / H 对称热键)"]
-        GMobile["手机端 Gemini App (系统分享一键存 .txt 至 inbox)"]
+    subgraph Gemini4["共用同一 Google 账号的 Gemini 四端"]
+        GWeb["Gemini 网页版"]
+        GDesk["Gemini Desktop"]
+        GMob["手机端 Gemini App"]
+        GSide["Chrome 浏览器侧边栏"]
     end
 
-    AG_Out -->|"同轮 Q->A 对齐 + 最近3轮滚动擦写"| NowMD
-    AG_Out -->|"按工程自动维护"| ProjMD
-    NowMD -->|"Alt+Shift+J (0.05s直贴) / /hub+Tab / @Google Drive"| GChrome
-    NowMD -->|"Alt+Shift+J (0.05s直贴) / @Google Drive"| GDesk
-    GChrome -->|"右侧⚡胶囊 / Alt+Shift+S 划词"| Inbox
-    GDesk -->|"复制后按 Alt+Shift+H"| Inbox
-    GMobile -->|"iOS 快捷指令 / Android 分享存云盘"| Inbox
-    Inbox -->|"毫秒级按序合并注入 System Message 后移入 archive"| AG_In
+    T1 -->|"原地滚动更新最近 3 条"| NowDoc
+    NowDoc -->|"换电脑按需拉取"| T2
+    NowDoc -->|"/hub 记忆规则 或 @Google Drive"| GWeb
+    NowDoc -->|"/hub 规则、@Google Drive 或 MCP"| GDesk
+    NowDoc -->|"/hub 规则 或 @Google Drive"| GMob
+    NowDoc -->|"/hub 规则"| GSide
+
+    GWeb -->|"底部一键「导出到 Google 文档」"| Exported
+    GMob -->|"导出到文档"| Exported
+    GMob -->|"系统分享存至 GeminiHub/inbox/*.txt"| Inbox
+    GDesk -->|"MCP save_handoff 或 push -c"| Inbox
+    GSide -->|"复制后 gemini-hub push -c"| Inbox
+
+    Exported -->|"直拉纯文本正文"| T4
+    Inbox -->|"按需同步消费"| T3
 ```
 
 ---
 
-## 二、 核心功能亮点
+## 二、 30 秒两步安装接入
 
-1. **零配置免鉴权白板同步（`LocalSyncBackend`）**：
-   - 自动探测 Windows（`G:\我的云端硬盘` / `My Drive`）、macOS（`~/Library/CloudStorage/GoogleDrive-*`）、Linux（`rclone` / `gvfs` / `Insync`）同步目录，**直接复用桌面云盘已登录的 Google 账号**，完全无需折腾 Google Cloud Console！
-   - 同时也内置免客户端 `PureAPIBackend`（基于 Drive API `changes.list` 增量镜像至 `~/.cache/gemini-hub/mirror/`），照顾纯命令行 Linux 环境。
-2. **多轮问答同轮对齐摘要（`summarizer.py`）**：
-   - 按字节游标增量解析 `transcript.jsonl`，将每轮「用户诉求 → AI 结论」严格配对（自动保留最近 3 轮 `[轮次 1~3] Q -> A` 脉络），支持 `GEMINI_API_KEY` 调用 Gemini Flash 模型提炼，无 Key 时自动无缝降级为零成本确定性规则引擎。
-   - 注入 Gemini 的上下文自动包裹 `<antigravity_context>...</antigravity_context>` 边界标签，防止模型将历史背景误认为当前轮提问。
-3. **一对内核级零延迟对称快捷键（`Alt + Shift + J` 取进展 / `Alt + Shift + H` 回传）**：
-   - Windows 端底层直接调用系统内核 **`user32.RegisterHotKey` 异步消息接口**（零低级键盘钩子拦截、零 CPU 占用，绝不拖慢系统键鼠响应）：
-   - **`Alt + Shift + J`**：按下瞬间将最新 Antigravity 进展（包裹 `<antigravity_context>` 标签）写入系统剪贴板，在 **Gemini 网页端 / Desktop 端 / 浏览器边栏** 直接 **`Ctrl + V`** 即可秒贴！
-   - **`Alt + Shift + H`**：在任意桌面软件或 Chrome 边栏复制文字后按下，一键打包投递进 Antigravity 收件箱并弹出轻量通知。
-4. **多纸条连续排队、一键撤回（Recall）与多窗口防抢食保护**：
-   - 支持连续投递多条纸条，按微秒级时间戳自动排队，回到 Antigravity 发话时按顺序合并为 `纸条 #1..#N` 一次性注入并移入 `archive/inbox/`；投错可随时在扩展弹窗点击 `↩ Recall` 撤回最新一条重编。
-   - **多窗口防抢食锁**：当你同时开着多个 Antigravity 窗口跑后台 `/goal` 自动循环时（`invocationNum > 1`），后台循环绝不会半路截胡未指定项目的纸条，确保纸条精准落入你下一个手动发话的前台窗口（亦可在弹窗填写 `Workspace Hint` 定向投递）。
-5. **真·无窗口静默守护进程**：
-   - 执行 `gemini-hub daemon` 默认通过 `pythonw.exe`（Windows）或独立守护会话（macOS/Linux）自动转入后台无窗口运行，**0.5 秒立即交还命令行，直接关闭终端窗口也不会中断服务**，绝无黑色 CMD 闪窗。
-6. **Chrome MV3 伴侣扩展 + 手机端离座投递 + 标准 MCP Server**：
-   - 网页版回复流式结束后自动在操作栏最右侧整齐挂载 **「⚡ 投递到 Hub」** 胶囊（自适应深浅色主题，流式吐字期间不抢跑、不挤压原生按钮）；
-   - 输入框支持 **`/hub` + `Tab`** 零延迟本地展开；
-   - 收件箱原生兼容 `.md` 与纯文本 `.txt`，手机在外用系统「分享」存至云盘 `GeminiHub/inbox/` 即可自动同步回电脑；
-   - 内置标准 stdio `MCP Server`（`gemini-hub mcp`），Claude Code / Cursor / Gemini Desktop 均可直接接入。
-
----
-
-## 三、 最新部署与安装步骤（3 分钟完成）
-
-### 第 1 步：一键安装 CLI
-
-推荐使用 **`uv`**（包含热键、LLM 与桌面通知完整支持）：
+### 第 1 步：安装 `gemini-hub`
 
 ```bash
-# 从 GitHub 远程仓库一键安装：
+# 推荐通过 uv 全局安装：
 uv tool install "gemini-hub[all] @ git+https://github.com/qwnzkkldsfai/Gemini_Hub.git"
 
-# 若从本地克隆的源码目录安装（注意：Windows 若路径含中文请勿加 -e 参数，避免 Python .pth GBK 编码问题）：
+# 若从本地源码目录安装（Windows 路径含中文时请勿加 -e）：
 uv tool install "E:\你的路径\Gemini_Hub[all]"
+
+# 或通过 pipx 安装：
+pipx install "git+https://github.com/qwnzkkldsfai/Gemini_Hub.git"
 ```
 
-也可以通过 `pipx` 安装：`pipx install "git+https://github.com/qwnzkkldsfai/Gemini_Hub.git"`。
-
-### 第 2 步：初始化并自动注册 Antigravity Hooks
+### 第 2 步：运行 `gemini-hub init` 自动挂载 MCP
 
 ```bash
 gemini-hub init --lang zh-CN
 ```
 
-该命令会自动完成以下配置：
-- 自动探测本机 Google Drive 同步盘并创建 `GeminiHub/{inbox,archive,projects,state}` 目录结构；
-- 安全合并写入 `~/.gemini/config/hooks.json`（Windows 为 `%USERPROFILE%\.gemini\config\hooks.json`，完整保留你原有的其他自定义 Hook）。
+这一条命令会自动办妥三件事：
+1. **自适应探测存储通道**：自动识别本机已挂载的 Google Drive 同步盘（Windows `G:\我的云端硬盘` / `My Drive`、macOS `~/Library/CloudStorage/GoogleDrive-*`、Linux `rclone` / `gvfs` / `Insync`），存在即启用免登录 `local_sync` 模式；未安装桌面云盘时自动设为 `pure_api` 云端直连模式。
+2. **无损合并写入 `~/.gemini/config/mcp_config.json`**：自动把 `gemini-hub` 注册进 Antigravity 全局 MCP 配置，完整保留你原有的其他 MCP 项（若原文件 JSON 语法损坏会直接报错拒写，绝不覆盖清空原文件）。
+3. **自动清理历史遗留钩子**：若 `~/.gemini/config/hooks.json` 中残留旧版 `gemini-hub-sync`，会自动将其剔除并保留你的其他自定义钩子。
 
-### 第 3 步：启动后台无窗口守护进程（并可选开启开机自启）
+### 双通道对照：我需要运行 `gemini-hub login` 吗？
 
-```bash
-# 启动守护进程（自动转入后台无窗口运行，立即交还终端，可直接关掉命令行窗口！）
-gemini-hub daemon
+| 你的使用场景 | 是否需要 `gemini-hub login` | 说明 |
+| :--- | :---: | :--- |
+| 本机已装 Google Drive 桌面同步盘，且日常用 `.md`/`.txt` 白板与收件箱 | **不需要（零登录即通）** | 直接复用桌面同步盘已登录的 Google 账号同步 `GeminiHub/⚡ 刚刚 (Gemini Hub Now).md` 与 `inbox/`。 |
+| 在 Gemini 点原生 **「导出到 Google 文档」** 后想在 Antigravity 直接拉取原生 Google Doc 正文 | **推荐运行一次** | 桌面同步盘中的 `.gdoc` 仅是含 `doc_id` 的快捷方式，授权一次 OAuth 即可通过 API 直接导出纯文本正文。 |
+| Linux / 无桌面同步盘电脑，或多台无盘设备纯云端互通 | **需要运行一次** | 全程通过 Google Drive v3 / Docs v1 API 按需读写同一账号云端数据。 |
 
-# 推荐：注册系统开机静默自启（Windows 自动写 Startup 或回退计划任务 schtasks；macOS 为 LaunchAgent；Linux 为 systemd）
-gemini-hub service install
-```
-
-守护进程常用管理指令：
-```bash
-gemini-hub daemon status     # 查看在线状态、PID 与未读纸条数
-gemini-hub daemon restart    # 热重启后台守护进程
-gemini-hub daemon stop       # 优雅停止后台守护进程
-gemini-hub doctor            # 一键运行 5 项全链路环境体检
-```
-
-### 第 4 步：加载并固定 Chrome / Edge / Brave 伴侣扩展（Manifest V3）
-
-1. 浏览器地址栏打开 `chrome://extensions`（Edge 打开 `edge://extensions`）；
-2. 开启右上角 **开发者模式（Developer mode）**；
-3. 点击左上角 **加载已解压的扩展程序（Load unpacked）**，选择本仓库下的 `extension/` 文件夹；
-4. 点击浏览器地址栏最右侧的 **🧩 拼图图标（扩展程序）**，找到蓝底金闪电图标的 **Gemini Hub Companion**，点击右侧 **📌 图钉固定到工具栏**；
-5. 若之前已打开 `https://gemini.google.com` 标签页，按一次 **`F5`** 刷新页面即可激活（扩展全中文本地化，且不申请 `scripting` 动态注入权限，与 Chrome 实验性 `Auto Browse` 边栏 100% 零冲突兼容）。
+> **一次性可选配置**：
+> - **绑定四端通用 `/hub` 快捷语义**：运行 `gemini-hub skill`，会自动把记忆说明复制到剪贴板并打开 [Gemini 已保存的信息](https://gemini.google.com/saved-info)，按 `Ctrl+V` 保存一次后，网页版、Desktop、手机 App、浏览器侧边栏四个端都能直接听懂 `/hub`。
+> - **完成 Google OAuth 授权（免费 `$0`）**：在 Google Cloud Console 启用 Drive API 与 Docs API，创建类型为 **桌面应用（Desktop app）** 的 OAuth 凭据并下载 JSON 到系统 `Downloads` 文件夹，直接运行 `gemini-hub login` 即可自动识别并弹窗完成授权。
 
 ---
 
-## 四、 日常全场景操作指南
+## 三、 日常丝滑对话用法（无需背工具参数）
 
-### 场景 1：把 Antigravity 的最新工程进展带进 Gemini（3 种方式任选）
+接入完成后，新开一个 Antigravity 会话即可直接用自然语言指挥它读写上下文：
 
-每次 Antigravity 完成一轮回答停手时，`Stop` Hook 已经在后台静默更新好了本机缓存与云盘中的 `GeminiHub/⚡ 刚刚 (Gemini Hub Now).md`。切到 Gemini 时：
+### 1. 从 Antigravity 同步进展到 Gemini 四端
 
-1. **方式 A — 全局快捷键 `Alt + Shift + J`（最推荐 · 网页端 / Desktop / 浏览器边栏三端通用）**：
-   - 按下 **`Alt + Shift + J`** 将最新 `<antigravity_context>` 进展秒存至剪贴板（也可点右上角 ⚡ 弹窗顶部的 **`📋 复制最新进展`**）；
-   - 在 **Gemini 网页版**、**Gemini Desktop** 或 **Chrome 浏览器边栏** 输入框按 **`Ctrl + V`** 粘贴并输入你的问题即可！
-2. **方式 B — 网页版输入框敲 `/hub` + `Tab`**：
-   - 在 `gemini.google.com` 输入框敲 `/hub` 会浮现深色提示胶囊，按一下 **`Tab` 键**即刻在输入框内 `0ms` 原地展开最新上下文。
-3. **方式 C — 云盘 `@Google Drive` 跨设备读取（适合平板 / 手机 / 另一台设备）**：
-   - 运行 `gemini-hub skill` 可一键将符合 Google 安全规范的进度文件记忆说明复制到剪贴板并打开 [Gemini 已保存的信息](https://gemini.google.com/saved-info)（粘贴保存一次即可，或在 [Gems](https://gemini.google.com/gems/create) 中创建专属助手）；
-   - 在任意设备输入 `@Google Drive 读取 Gemini Hub Now`（或点 `+` 从云端硬盘选择 `⚡ 刚刚 (Gemini Hub Now).md`）即可直接读取。
+- **在 Antigravity 里直接说**：
+  - *「把刚才定位到的架构结论和待定问题同步到 Gemini Hub 白板」* → 自动调用 `save_handoff`（`target="whiteboard"`），原地更新固定白板 `⚡ 刚刚 (Gemini Hub Now)`（置顶最新一条、滚动保留最近 3 条，并同步归档到 `projects/📁 <项目名>.md`）。
+- **切到任意一端 Gemini 接着聊**：
+  - **Gemini 网页版 / 手机 App / Chrome 侧边栏**：输入 `/hub 帮我评估一下刚才白板里的两个备选方案`（或输入 `@Google Drive Gemini Hub Now`），即刻读到最新工程上下文。
+  - **Gemini Desktop / 另一台电脑的 Antigravity**：直接说 *「读一下 Gemini Hub 最新白板」*，即使新电脑本地缓存为空，`get_now_context` 也会按需从云端拉回最新内容。
 
-### 场景 2：把 Gemini 的方案或网页资料投递回 Antigravity（5 大入口）
+### 2. 从 Gemini 四端把讨论结论传回 Antigravity
 
-支持**单次或连续多次投递**（多张纸条自动排队合并，回 Antigravity 说任意一句话即在 `< 50ms` 内自动作为 `System Message` 注入当前前台窗口）：
-
-1. **Gemini 网页版一键胶囊投递**：点击任意一条已生成完毕的 Gemini 回复右下角最右侧的 **「⚡ 投递到 Hub」** 按钮。
-2. **Chrome 原生边栏（`Auto Browse` 专属会话）合体投递**：
-   - Chrome 原生边栏调用 `Auto Browse` 自动操控网页后的会话通常不同步到网页版历史列表。此时直接在右侧边栏点回复底部的**原生「📋 复制」**，有两种当场回传方式：
-     - **纯键盘盲投**：复制后直接按 **`Alt + Shift + H`**；
-     - **连同左侧目标网页 URL + 备注合体投递**：点浏览器右上角 **⚡ 闪电图标** → 点 **`📥 填入剪贴板`** → 按 **`Ctrl + Enter`**（或点 `⚡ 投递到 Hub`），即可将边栏调研结论与左侧当前网页真实 URL 一并打包发回！
-3. **任意技术网页划词投递**：在 GitHub Issue、文档页选中关键段落，**右键菜单选择 `⚡ Send to Gemini Hub`**（或 `Ctrl+C` 复制后按 **`Alt + Shift + S`**，自动附带当前标签页标题与 URL；投错可在 ⚡ 弹窗点 **`↩ 撤回`**）。
-4. **Gemini Desktop 等电脑原生软件投递**：点击原生复制图标后，按 **`Alt + Shift + H`**。
-5. **手机端 Gemini App 离座远程投递（iOS / Android）**：
-   - **iPhone**：在系统自带「快捷指令（Shortcuts）」建一个 2 步共享表单动作（接收共享文本 → `存储文件` 到 `Google Drive/GeminiHub/inbox/mobile_日期.txt`）。在外用手机 Gemini App 聊完点 **分享 → 投递到 Gemini Hub**；
-   - **Android**：在手机 Gemini App 点 **分享 → 保存到云端硬盘**（存入 `GeminiHub/inbox/` 目录下的 `.txt` 或 `.md`）。
-   - 家里的电脑会通过云盘自动同步入箱，等你回到电脑前对 Antigravity 发话时，路上攒的所有灵感一次性全部自动注入！
+- **方式 A — 原生「导出到 Google 文档」直拉（网页版 & 手机 App 最顺手）**：
+  1. 在 Gemini 网页版或手机 App 回复底部点击 **分享与导出 → 导出到 Google 文档（Export to Docs）**；
+  2. 回到 Antigravity 直接说：*「拉一下我刚在 Gemini 导出的那篇云文档」*（或直接把 Google Docs 链接贴进对话框）→ 自动调用 `pull_gemini_doc` 列出最近文档并导出纯文本正文。
+- **方式 B — 手机离座分享存收件箱（通勤路上攒灵感）**：
+  1. 在手机 Gemini App 点 **分享 → 保存到云端硬盘**，把 `.txt` 或 `.md` 存入 `GeminiHub/inbox/`（支持连投多条）；
+  2. 回到电脑前对 Antigravity 说：*「看一下 Gemini Hub 收件箱里的未读纸条并归档」* → 自动调用 `list_inbox(consume=true)` 先同步云端再一次性读取归档。
+- **方式 C — 桌面侧边栏剪贴板秒投**：
+  在浏览器侧边栏或任意桌面窗口复制一段内容后，终端执行 `gemini-hub push -c`（投错可随时用 `gemini-hub recall` 撤回最新一条）。
 
 ---
 
-## 五、 多台电脑（跨 PC）互通与 Linux 免客户端模式
+## 四、 MCP 工具与 CLI 命令速查
 
-- **多台 Windows / macOS 电脑互通（零额外配置）**：
-  在第二台电脑登录同一个 Google Drive 桌面客户端，安装 `gemini-hub` 后执行 `gemini-hub init --lang zh-CN` 与 `gemini-hub daemon`。两台电脑会自动共享 `GeminiHub/` 下的实时白板、项目档案与收件箱（白板自动记录每条摘要的 `来源设备` 机器名），在公司电脑投递纸条、回家打开另一台电脑的 Antigravity 即可无缝接力！
-- **Linux Wayland 与免同步盘客户端模式（可选 Google Cloud OAuth）**：
-  - **Wayland 快捷键**：Wayland 会话下请在系统桌面设置「自定义快捷键」中将快捷键绑定至 `gemini-hub push --clipboard`（自动按 `wl-paste` → `xclip` → `xsel` 探测）；Chrome 内的 `Alt + Shift + S` 原生可用。
-  - **无客户端 `pure_api` 模式**：若机器未挂载任何云盘目录，`init` 会自动启用 `pure_api` 镜像模式。此时可在 [Google Cloud Console](https://console.cloud.google.com/) 启用 Google Drive API 与 Google Docs API，创建一个类型为 `Desktop app`（OAuth 客户端下拉类型）的凭据并下载 JSON 到系统默认 `Downloads` 目录，然后直接运行无参命令：
-    ```bash
-    gemini-hub auth
-    ```
-    程序会自动从 `Downloads` 目录识别最新的 `client_secret_*.json` 完成浏览器授权（个人自用完全免费 \$0，数据 100% 存储在你自己的 Google Drive）。
+### 4 个 MCP 工具（`gemini-hub mcp`）
+
+| 工具名 | 作用与触发行为 |
+| :--- | :--- |
+| `save_handoff` | `target="whiteboard"` 原地更新固定 `Now` 白板与项目留底；`target="inbox"` 向收件箱投递待办纸条。存在 `token.json` 时当场直推云端。 |
+| `get_now_context` | 读取最新 `Now`（或指定 `workspace`）滚动白板摘要及云文档直达链接；本地缓存为空时自动按需拉取云端白板。 |
+| `list_inbox` | 先按需执行 `sync_from_remote()` 拉取云端 `.md` 与 `.txt` 纸条，再列出或消费归档（`consume=true`）未读项。 |
+| `pull_gemini_doc` | 传入 Google Docs 链接 / ID / 本地文件名直接导出纯文本正文，或不传参列出最近修改的前 `limit` 篇云文档与文本；若未登录 OAuth 遇到本地 `.gdoc` 快捷方式，自动解析 `doc_id` 并给出 `gemini-hub login` 指引。 |
+
+### 7 个 CLI 子命令
+
+| 命令 | 说明 |
+| :--- | :--- |
+| `gemini-hub init` | 探测同步盘、无损合并 `~/.gemini/config/mcp_config.json` 并清理 `hooks.json` 历史钩子。 |
+| `gemini-hub login`（别名 `auth`） | 自动扫描 `Downloads` 下最新的 `client_secret_*.json`，浏览器授权 Google OAuth 并确保固定白板就绪。 |
+| `gemini-hub doctor` | 一键输出 5 项环境体检（存储后端、白板与 OAuth、MCP 注册、历史钩子清理、系统云盘挂载），支持 `--json`。 |
+| `gemini-hub skill` | 复制四端通用 `/hub` 记忆说明到剪贴板并打开 Gemini「已保存的信息」设置页（支持 `--no-open`）。 |
+| `gemini-hub push [文本] [-c]` | 从命令行文本、`--file`、剪贴板（`-c`）或标准输入向 `inbox/` 投递纸条（支持 `-w` 指定工作区）。 |
+| `gemini-hub recall` | 撤回 `inbox/` 中最新一条尚未被消费的纸条（支持 `--json`）。 |
+| `gemini-hub mcp` | 启动零第三方 SDK 依赖的标准 JSON-RPC 2.0 `stdio` MCP 进程。 |
 
 ---
 
-## 六、 接入 MCP Server（Claude Code / Cursor / Gemini Desktop 通用）
+## 五、 手动 MCP 配置、Docker 容器与安全隐私
 
-- **Official MCP Registry**：[`io.github.qwnzkkldsfai/gemini-hub`](https://registry.modelcontextprotocol.io/?q=io.github.qwnzkkldsfai%2Fgemini-hub)（`v0.1.2`，OCI 镜像 `ghcr.io/qwnzkkldsfai/gemini-hub:0.1.2`）
+- **Official MCP Registry**：[`io.github.qwnzkkldsfai/gemini-hub`](https://registry.modelcontextprotocol.io/?q=io.github.qwnzkkldsfai%2Fgemini-hub)（`v0.2.0`，OCI 镜像 `ghcr.io/qwnzkkldsfai/gemini-hub:0.2.0`）
 
-### 方式 A：本地 CLI（`stdio`）
-
-`gemini-hub` 内置标准 stdio **MCP Server**，暴露 `save_handoff`、`get_now_context`、`list_inbox` 三个工具：
+### 标准 `mcpServers` 配置（Antigravity / Claude Code / Cursor / Gemini Desktop）
 
 ```json
 {
@@ -219,17 +193,17 @@ gemini-hub doctor            # 一键运行 5 项全链路环境体检
 }
 ```
 
-### 方式 B：Docker MCP 快速启动（免本地 Python 环境）
+### Docker 免 Python 环境启动
 
 ```bash
 docker run -i --rm \
   -e GEMINI_HUB_CONFIG_DIR=/data/config \
   -e GEMINI_HUB_CACHE_DIR=/data/cache \
   -v gemini-hub-data:/data \
-  ghcr.io/qwnzkkldsfai/gemini-hub:0.1.2
+  ghcr.io/qwnzkkldsfai/gemini-hub:0.2.0
 ```
 
-也可直接在客户端 `mcpServers` 中配置 Docker 容器：
+在 `mcpServers` 中直接挂载 OCI 容器：
 
 ```json
 {
@@ -241,44 +215,27 @@ docker run -i --rm \
         "-e", "GEMINI_HUB_CONFIG_DIR=/data/config",
         "-e", "GEMINI_HUB_CACHE_DIR=/data/cache",
         "-v", "gemini-hub-data:/data",
-        "ghcr.io/qwnzkkldsfai/gemini-hub:0.1.2"
+        "ghcr.io/qwnzkkldsfai/gemini-hub:0.2.0"
       ]
     }
   }
 }
 ```
 
----
-
-## 七、 CLI 命令速查与安全隐私设计
-
-| 命令 | 说明 |
-| :--- | :--- |
-| `gemini-hub init` | 初始化配置、自动探测同步盘并合并注册 `~/.gemini/config/hooks.json` |
-| `gemini-hub daemon [start\|stop\|restart\|status]` | 管理本地无窗口后台守护进程（`127.0.0.1:18765` + 全局热键 + 轮询） |
-| `gemini-hub service [install\|uninstall\|status\|print]` | 配置系统登录开机无感自启服务 |
-| `gemini-hub doctor` | 一键体检存储目录、白板状态、Hooks 注册、守护进程端口与系统适配 |
-| `gemini-hub push [文本] [-c] [-w 项目名]` | 从命令行或剪贴板（`-c`）向收件箱投递纸条 |
-| `gemini-hub recall` | 撤回收件箱中最新一条尚未消费的纸条 |
-| `gemini-hub sync-now --force` | 手动触发一次增量摘要提炼与白板更新 |
-| `gemini-hub skill` | 复制符合安全规范的云端记忆说明并打开 Gemini 设置页 |
-| `gemini-hub auth` | （仅 `pure_api` 或原生 `.gdoc` 可选）自动识别 `Downloads` 下的 OAuth JSON 并授权 |
-| `gemini-hub mcp` | 启动标准 stdio MCP 服务端 |
-
-### 安全与隐私承诺
-- **仅监听本地回环 + 严格跨站拦截**：守护进程仅绑定 `127.0.0.1:18765`，启用随机 `Bearer` 令牌握手鉴权与 `Origin` 白名单校验，任何第三方网页发起的跨站请求均直接返回 `403 Forbidden`，严防网页关闭守护进程。
-- **凭据与隐私零泄漏**：所有本地状态与可选凭据均存储在代码仓之外的系统级配置目录（POSIX 强制 `0600` 权限），并在 `.gitignore` 中严格排除；Chrome 扩展遵循最小权限原则，仅声明本地守护端口与 `gemini.google.com`，绝不申请 `<all_urls>`。
+### 安全与隐私边界
+- **零开放端口、零常驻轮询**：仅在宿主调用 MCP 工具或手动执行 CLI 时通过 `stdio` 管道运行，不监听任何本地或外网端口。
+- **最小授权范围与本地权限隔离**：配置与可选 OAuth 令牌均保存在代码仓之外的系统用户配置目录（POSIX 强制 `0700`/`0600` 权限），OAuth 仅申请 `drive.file` 与 `documents` 最小必要范围，数据 100% 存储在你自己的 Google 账号名下。
 
 ---
 
 ## 关联开源生态与进阶工具
 
-`Gemini_Hub` 本体始终保持轻量化 MIT 开源定位（聚焦本地与云盘上下文桥接、后台守护进程、Chrome MV3 扩展与 stdio MCP）。关联开源项目与可选进阶套件如下：
+`Gemini_Hub` 本体始终保持轻量化 MIT 开源定位（聚焦本地与 Google Drive/Docs 按需 `stdio` MCP 上下文桥接）。关联开源项目与可选进阶套件如下：
 
 | 项目 / 通道 | 技术定位与核心能力 | 访问入口 |
 | :--- | :--- | :--- |
 | **[VaultGraph Core](https://github.com/qwnzkkldsfai/vaultgraph-core)** *(MIT 兄弟 MCP 服务端)* | 零 AGPL 污染静态依赖/AST 许可证审计器（`license-audit`）、本地 Graph+RRF 样本召回评测框架（`eval --golden --corpus sample`）与零第三方依赖 JSON-RPC 2.0 `stdio` MCP 服务端（`mcp-stdio`）。已在 Official MCP Registry 激活：`io.github.qwnzkkldsfai/vaultgraph-core`（`v0.1.6`，`active`）。 | [GitHub 仓库](https://github.com/qwnzkkldsfai/vaultgraph-core) |
-| **[mcpguard-core](https://github.com/qwnzkkldsfai/mcpguard-core)** *(MIT 兄弟 MCP 服务端)* | 零依赖 MCP 工具投毒与密钥泄漏预检扫描器（`scan-text`、`scan-tools`）、`.mcpb` 桌面一键扩展构建器与 stdio JSON-RPC 2.0 服务端（`mcp-stdio`）。已在 Official MCP Registry 激活：`io.github.qwnzkkldsfai/mcpguard-core`（`v0.1.5`，`active`）。 | [GitHub 仓库](https://github.com/qwnzkkldsfai/mcpguard-core) |
+| **[mcpguard-core](https://github.com/qwnzkkldsfai/mcpguard-core)** *(MIT 兄弟 MCP 服务端)* | 零依赖 MCP 工具投毒与密钥泄漏预检扫描器（`scan-text`、`scan-tools`）、`.mcpb` 桌面一键扩展包构建器与 stdio JSON-RPC 2.0 服务端（`mcp-stdio`）。已在 Official MCP Registry 激活：`io.github.qwnzkkldsfai/mcpguard-core`（`v0.1.5`，`active`）。 | [GitHub 仓库](https://github.com/qwnzkkldsfai/mcpguard-core) |
 | **[公开实时遥测与 Pro 进阶套件](https://qwnzkkldsfai.github.io/operation-self-sustain/)** | 公开实时运行遥测看板、[19 个实测演示案例（19 Live Client Demos）](https://qwnzkkldsfai.github.io/operation-self-sustain/demos/)与可选工程进阶套件目录，涵盖 Connect-RPC 自动唤醒调度器（`--auto-wake`）、Sidecar 权限编译器、Git Worktree 分支隔离与熔断器套件，以及开箱即用的 VaultGraph 一体化套件。 | [遥测看板与 Pro 套件](https://qwnzkkldsfai.github.io/operation-self-sustain/) · [19 Live Client Demos](https://qwnzkkldsfai.github.io/operation-self-sustain/demos/) |
 | **分发商店** | 即时 **$0+ 免费洁净室评测包（Free Clean-Room Eval Pack）** 试用入口，以及可选封装进阶套件（`Gemini Hub Pro Kit`、`War-Room Blueprint`、`VaultGraph Appliance / Pro` 及组合档位）。 | [$0+ 免费洁净室评测包](https://citizenjie.gumroad.com/l/vaultgraph-mcpguard-free-eval-pack) · [Ko-fi 商店](https://ko-fi.com/operation_self_sustain/shop) · [$79 Tier A 直拍](https://ko-fi.com/s/a5413ebffe) · [Gumroad](https://citizenjie.gumroad.com/) |
 
@@ -294,7 +251,7 @@ uvx --from "git+https://github.com/qwnzkkldsfai/vaultgraph-core" vaultgraph-core
 
 | 套件 / 档位 | 协议与定价 | 核心包含内容与署名权益 | 直达入口 / 购买通道 |
 | :--- | :--- | :--- | :--- |
-| **`Gemini_Hub` + 兄弟 MCP** | **MIT 开源**（`$0`） | 本地与云盘桥接、Hooks、静默守护进程、Chrome MV3 扩展、stdio MCP、`VaultGraph Core`（`v0.1.6`）、`mcpguard-core`（`v0.1.5`）及 [19 个实测演示案例](https://qwnzkkldsfai.github.io/operation-self-sustain/demos/) | [MIT License](./LICENSE) · [Operation Self-Sustain](https://qwnzkkldsfai.github.io/operation-self-sustain/) |
+| **`Gemini_Hub` + 兄弟 MCP** | **MIT 开源**（`$0`） | 按需同步 Drive/Docs 四工具 stdio MCP 中枢、`VaultGraph Core`（`v0.1.6`）、`mcpguard-core`（`v0.1.5`）及 [19 个实测演示案例](https://qwnzkkldsfai.github.io/operation-self-sustain/demos/) | [MIT License](./LICENSE) · [Operation Self-Sustain](https://qwnzkkldsfai.github.io/operation-self-sustain/) |
 | **$0+ 免费洁净室评测包（Free Clean-Room Eval Pack）** | **免费试用**（`$0+`） | 开箱即用的洁净室评测包，用于本地验证 `VaultGraph` + `mcpguard` 检测基线 | [Gumroad ($0+)](https://citizenjie.gumroad.com/l/vaultgraph-mcpguard-free-eval-pack) |
 | **Gemini Hub Pro Kit v1.0** | **可选 Pro 套件**（早鸟 `$29` · 原价 `$39`） | 离线 `.whl` 安装包 + 本地 24/7 Git Worktree 分支隔离、熔断器与 Connect-RPC 自动唤醒（`--auto-wake`）编排套件 | [Ko-fi](https://ko-fi.com/s/02f5e3bf94) · [Gumroad](https://citizenjie.gumroad.com/l/kbqhtf) |
 | **All-Access Survivor Pass v1.0** | **可选全家桶**（`$49`） | 打包包含 **Gemini Hub Pro Kit v1.0** + **Autonomous AI Engineering Blueprint / AI War-Room Blueprint** + **Cloud GPU & Drive Studio Pro v1.0** + **Genesis Survivors Wall** 致谢署名 | [Ko-fi](https://ko-fi.com/s/3fe7714d7c) · [Gumroad](https://citizenjie.gumroad.com/l/tyaap) |

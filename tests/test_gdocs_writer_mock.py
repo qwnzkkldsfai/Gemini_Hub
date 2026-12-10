@@ -7,12 +7,12 @@ from typing import Any
 
 from gemini_hub.gdocs_writer import (
     GDocsWhiteboardWriter,
+    HandoffEntry,
     build_in_place_overwrite_requests,
     render_whiteboard_document,
     utf16_len,
 )
 from gemini_hub.storage import RegistryManager
-from gemini_hub.summarizer import HandoffEntry
 
 
 class FakeExec:

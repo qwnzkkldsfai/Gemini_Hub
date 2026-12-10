@@ -24,37 +24,21 @@ from gemini_hub.storage.registry import (
 )
 
 __all__ = [
-    "HubRegistry",
-    "InboxNote",
-    "LocalSyncBackend",
-    "PureAPIBackend",
-    "RegistryManager",
-    "atomic_replace_with_retry",
-    "atomic_write_text",
-    "create_storage_backend",
-    "format_google_doc_url",
-    "normalize_workspace_key",
-    "parse_inbox_note",
-    "serialize_inbox_note",
+    "HubRegistry", "InboxNote", "LocalSyncBackend", "PureAPIBackend", "RegistryManager",
+    "atomic_replace_with_retry", "atomic_write_text", "create_storage_backend",
+    "format_google_doc_url", "normalize_workspace_key", "parse_inbox_note", "serialize_inbox_note",
 ]
 
 
-def create_storage_backend(
-    config: HubConfig,
-    drive_service: Any = None,
-) -> LocalSyncBackend:
-    """Instantiate LocalSyncBackend or PureAPIBackend based on config & local Drive mounts."""
+def create_storage_backend(config: HubConfig, drive_service: Any = None) -> LocalSyncBackend:
     if config.storage_mode == "pure_api":
         return PureAPIBackend(config.mirror_dir, drive_service=drive_service)
-
     if config.hub_dir:
         hub_path = Path(config.hub_dir).expanduser()
         if config.storage_mode == "local_sync" or hub_path.exists() or hub_path.parent.exists():
             return LocalSyncBackend(hub_path)
-
     if config.storage_mode == "auto":
         detected = get_platform_adapter().detect_google_drive_paths()
         if detected:
             return LocalSyncBackend(detected[0] / "GeminiHub")
-
     return PureAPIBackend(config.mirror_dir, drive_service=drive_service)

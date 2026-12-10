@@ -18,13 +18,8 @@ def utc_now_iso() -> str:
 
 
 def atomic_replace_with_retry(
-    src: Path,
-    dst: Path,
-    max_attempts: int = 5,
-    base_delay: float = 0.02,
-    sleep_fn: Any = time.sleep,
+    src: Path, dst: Path, max_attempts: int = 5, base_delay: float = 0.02, sleep_fn: Any = time.sleep
 ) -> None:
-    """Atomically replace dst with src, retrying with exponential backoff on sync file locks."""
     dst.parent.mkdir(parents=True, exist_ok=True)
     last_exc: BaseException | None = None
     for attempt in range(max_attempts):
@@ -41,13 +36,8 @@ def atomic_replace_with_retry(
 
 
 def atomic_write_text(
-    dst: Path,
-    content: str,
-    max_attempts: int = 5,
-    base_delay: float = 0.02,
-    sleep_fn: Any = time.sleep,
+    dst: Path, content: str, max_attempts: int = 5, base_delay: float = 0.02, sleep_fn: Any = time.sleep
 ) -> Path:
-    """Write text to a hidden .tmp sibling file, fsync, and atomically rename to dst."""
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = dst.parent / f".{dst.name}.tmp.{os.getpid()}.{secrets.token_hex(4)}"
     try:
@@ -58,13 +48,7 @@ def atomic_write_text(
                 os.fsync(fh.fileno())
             except OSError:
                 pass
-        atomic_replace_with_retry(
-            tmp_path,
-            dst,
-            max_attempts=max_attempts,
-            base_delay=base_delay,
-            sleep_fn=sleep_fn,
-        )
+        atomic_replace_with_retry(tmp_path, dst, max_attempts=max_attempts, base_delay=base_delay, sleep_fn=sleep_fn)
         return dst
     except BaseException:
         if tmp_path.exists():
@@ -77,8 +61,6 @@ def atomic_write_text(
 
 @dataclass
 class InboxNote:
-    """Structured representation of a temporary inbox .md note."""
-
     note_id: str
     created_at: str
     source_device: str
@@ -89,21 +71,15 @@ class InboxNote:
     file_path: Path | None = None
 
     def matches_workspaces(self, workspace_paths: Sequence[str] | None) -> bool:
-        """Return True if note has no workspace restriction or matches any given workspace."""
         hint = self.workspace_hint.strip()
         if not hint or not workspace_paths:
             return True
         hint_lower = hint.lower()
         for wp in workspace_paths:
             wp_norm = wp.rstrip("/\\")
-            base = os.path.basename(wp_norm).lower()
-            if hint_lower == base or hint_lower in wp_norm.lower():
+            if hint_lower == os.path.basename(wp_norm).lower() or hint_lower in wp_norm.lower():
                 return True
         return False
-
-
-def _escape_fm_value(val: str) -> str:
-    return json.dumps(val, ensure_ascii=False)
 
 
 def _unescape_fm_value(raw: str) -> str:
@@ -115,45 +91,38 @@ def _unescape_fm_value(raw: str) -> str:
                 return parsed
         except Exception:
             return val[1:-1]
-    if len(val) >= 2 and val[0] == "'" and val[-1] == "'":
-        return val[1:-1]
-    return val
+    return val[1:-1] if (len(val) >= 2 and val[0] == "'" and val[-1] == "'") else val
 
 
 def serialize_inbox_note(note: InboxNote) -> str:
-    """Render InboxNote as Markdown with YAML-compatible frontmatter."""
-    lines = [
+    esc = lambda v: json.dumps(v, ensure_ascii=False)  # noqa: E731
+    return "\n".join([
         "---",
-        f"id: {_escape_fm_value(note.note_id)}",
-        f"created_at: {_escape_fm_value(note.created_at)}",
-        f"source_device: {_escape_fm_value(note.source_device)}",
-        f"source_surface: {_escape_fm_value(note.source_surface)}",
-        f"source_url: {_escape_fm_value(note.source_url)}",
-        f"workspace_hint: {_escape_fm_value(note.workspace_hint)}",
+        f"id: {esc(note.note_id)}",
+        f"created_at: {esc(note.created_at)}",
+        f"source_device: {esc(note.source_device)}",
+        f"source_surface: {esc(note.source_surface)}",
+        f"source_url: {esc(note.source_url)}",
+        f"workspace_hint: {esc(note.workspace_hint)}",
         "---",
         "",
         note.content.strip(),
         "",
-    ]
-    return "\n".join(lines)
+    ])
 
 
 def parse_inbox_note(raw: str, file_path: Path | None = None) -> InboxNote:
-    """Parse Markdown note with frontmatter (gracefully handles plain Markdown without frontmatter)."""
     text = raw.replace("\r\n", "\n")
     meta: dict[str, str] = {}
     body = text.strip()
-
     if text.startswith("---\n"):
         end_idx = text.find("\n---\n", 4)
         if end_idx != -1:
-            header_block = text[4:end_idx]
             body = text[end_idx + 5 :].strip()
-            for line in header_block.split("\n"):
+            for line in text[4:end_idx].split("\n"):
                 if ":" in line:
                     k, v = line.split(":", 1)
                     meta[k.strip()] = _unescape_fm_value(v)
-
     fallback_id = file_path.stem if file_path is not None else f"note_{secrets.token_hex(4)}"
     return InboxNote(
         note_id=meta.get("id") or fallback_id,
@@ -168,8 +137,6 @@ def parse_inbox_note(raw: str, file_path: Path | None = None) -> InboxNote:
 
 
 class LocalSyncBackend:
-    """Zero-latency storage backend backed by a local Google Drive sync directory."""
-
     mode_name: str = "local_sync"
 
     def __init__(self, root_dir: Path) -> None:
@@ -180,30 +147,23 @@ class LocalSyncBackend:
         self.state_dir = self.root_dir / "state"
 
     def ensure_layout(self) -> None:
-        for d in (
-            self.inbox_dir,
-            self.archive_inbox_dir,
-            self.archive_sessions_dir,
-            self.state_dir,
-        ):
+        for d in (self.inbox_dir, self.archive_inbox_dir, self.archive_sessions_dir, self.state_dir):
             d.mkdir(parents=True, exist_ok=True)
+
+    def sync_from_remote(self) -> int:
+        return 0
 
     def _iter_inbox_files(self) -> list[Path]:
         if not self.inbox_dir.is_dir():
             return []
-        files: list[Path] = []
         try:
-            for entry in self.inbox_dir.iterdir():
-                if (
-                    entry.is_file()
-                    and not entry.name.startswith(".")
-                    and entry.suffix.lower() in (".md", ".txt")
-                ):
-                    files.append(entry)
+            files = [
+                p for p in self.inbox_dir.iterdir()
+                if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in (".md", ".txt")
+            ]
         except OSError:
             return []
-        files.sort(key=lambda p: p.name)
-        return files
+        return sorted(files, key=lambda p: p.name)
 
     def push_note(
         self,
@@ -214,15 +174,10 @@ class LocalSyncBackend:
         source_url: str = "",
         workspace_hint: str = "",
     ) -> InboxNote:
-        """Atomically write a new note into inbox/*.md."""
         self.ensure_layout()
         now = datetime.now(timezone.utc)
-        stamp = now.strftime("%Y%m%dT%H%M%S_%fZ")
-        short_rand = secrets.token_hex(3)
-        note_id = f"{stamp}_{short_rand}"
-        filename = f"{note_id}.md"
-        dst = self.inbox_dir / filename
-
+        note_id = f"{now.strftime('%Y%m%dT%H%M%S_%fZ')}_{secrets.token_hex(3)}"
+        dst = self.inbox_dir / f"{note_id}.md"
         note = InboxNote(
             note_id=note_id,
             created_at=now.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -240,18 +195,14 @@ class LocalSyncBackend:
         notes: list[InboxNote] = []
         for path in self._iter_inbox_files():
             try:
-                raw = path.read_text(encoding="utf-8", errors="replace")
-                note = parse_inbox_note(raw, file_path=path)
+                note = parse_inbox_note(path.read_text(encoding="utf-8", errors="replace"), file_path=path)
                 if note.matches_workspaces(workspace_paths):
                     notes.append(note)
             except OSError:
                 continue
         return notes
 
-    def consume_unread_notes(
-        self, workspace_paths: Sequence[str] | None = None
-    ) -> list[InboxNote]:
-        """Read matching unread notes and move them atomically into archive/inbox/."""
+    def consume_unread_notes(self, workspace_paths: Sequence[str] | None = None) -> list[InboxNote]:
         notes = self.list_unread_notes(workspace_paths=workspace_paths)
         if not notes:
             return []
@@ -270,14 +221,12 @@ class LocalSyncBackend:
         return consumed
 
     def recall_latest_note(self) -> InboxNote | None:
-        """Withdraw the most recent unread note from inbox/ and return it."""
         files = self._iter_inbox_files()
         if not files:
             return None
         latest_path = files[-1]
         try:
-            raw = latest_path.read_text(encoding="utf-8", errors="replace")
-            note = parse_inbox_note(raw, file_path=latest_path)
+            note = parse_inbox_note(latest_path.read_text(encoding="utf-8", errors="replace"), file_path=latest_path)
             latest_path.unlink(missing_ok=True)
             note.file_path = None
             return note
@@ -285,26 +234,12 @@ class LocalSyncBackend:
             return None
 
     def save_session_archive(
-        self,
-        conversation_id: str,
-        summary_markdown: str,
-        workspace_name: str = "",
-        metadata: dict[str, Any] | None = None,
+        self, conversation_id: str, summary_markdown: str, workspace_name: str = "", metadata: dict[str, Any] | None = None
     ) -> Path:
-        """Persist session handoff record into archive/sessions/."""
         self.ensure_layout()
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         safe_conv = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in conversation_id)[:36]
-        filename = f"{stamp}_{safe_conv or 'session'}.md"
-        dst = self.archive_sessions_dir / filename
-        header_meta = {
-            "conversation_id": conversation_id,
-            "workspace": workspace_name,
-            "archived_at": utc_now_iso(),
-            **(metadata or {}),
-        }
-        frontmatter_lines = ["---"]
-        for k, v in header_meta.items():
-            frontmatter_lines.append(f"{k}: {json.dumps(v, ensure_ascii=False)}")
-        frontmatter_lines.extend(["---", "", summary_markdown.strip(), ""])
-        return atomic_write_text(dst, "\n".join(frontmatter_lines))
+        dst = self.archive_sessions_dir / f"{stamp}_{safe_conv or 'session'}.md"
+        header = {"conversation_id": conversation_id, "workspace": workspace_name, "archived_at": utc_now_iso(), **(metadata or {})}
+        fm = ["---", *(f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in header.items()), "---", "", summary_markdown.strip(), ""]
+        return atomic_write_text(dst, "\n".join(fm))
