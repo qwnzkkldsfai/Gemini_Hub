@@ -41,23 +41,23 @@
 | **Antigravity → 4 Gemini Endpoints** | Constant tab switching | **1–3 min Drive search indexing lag** | **Say "Send to Gemini Hub": fixed-ID `Now` whiteboard overwritten in-place (rolling 3 entries)** |
 | **4 Gemini Endpoints → Antigravity** | Manual paste only | Read-only one-way | **Say "Send to Gemini Hub" via Google Tasks mailbox + 1-click clipboard pull + "Export to Docs" pull** |
 | **Idle System Overhead** | None | None | **0% idle CPU, zero open ports, zero hooks, zero Drive clutter** |
-| **Google Account Setup** | None | Manual folder cleanup | **Zero-login for clipboard & Drive Desktop; 1-command `login` unlocks `@Google Tasks` voice/chat mailbox** |
+| **Google Account Setup** | None | Manual folder cleanup | **Zero-login for clipboard & Drive Desktop; 1-command `login` unlocks Google Tasks voice/chat mailbox** |
 
 ### Architecture Overview
 
 ```mermaid
 flowchart LR
     subgraph AG["Antigravity (On-Demand Stdio MCP · Zero Background)"]
-        T1["save_handoff (whiteboard | inbox)"]
-        T2["get_now_context (auto-pulls cloud whiteboard)"]
-        T3["list_inbox (pulls @Google Tasks [Hub] mailbox + Drive inbox)"]
+        T1["save_handoff (Send to Gemini Hub -> whiteboard)"]
+        T2["get_now_context (Cross-PC Receive whiteboard)"]
+        T3["list_inbox (Receive from Gemini Hub -> Tasks + inbox)"]
         T4["pull_clipboard (1-click copy direct read on same PC)"]
         T5["pull_gemini_doc (export long Google Doc URL/ID)"]
     end
 
     subgraph Cloud["Shared Google Account Hub"]
         NowDoc["⚡ Gemini Hub - Now (Fixed Whiteboard)"]
-        TasksBox["@Google Tasks Mailbox ([Hub] tasks · auto-cleaned on read)"]
+        TasksBox["Google Tasks Mailbox (Hub tasks · auto-cleaned on read)"]
         Exported["Gemini 'Export to Docs' / Drive inbox"]
     end
 
@@ -122,27 +122,28 @@ One command handles everything safely:
 | Linux / headless machines without a local Drive Desktop client | **Required once** | Syncs whiteboards, Google Tasks mailbox, `.md`/`.txt` inbox queues, and exported Docs directly via Google APIs. |
 
 > **1-Time Bidirectional Rule Setup (Recommended)**:
-> - **Bind `"Send to Gemini Hub"` / `"Receive from Gemini Hub"` across all 4 Gemini endpoints**: run `gemini-hub skill`, paste the copied rule into [Gemini Saved Info](https://gemini.google.com/saved-info), and save once—Gemini Web, Desktop, Mobile App, and Chrome Sidebar will share the exact same two symmetric phrases as Antigravity.
-> - **Google OAuth sign-in (`$0` personal cost)**: enable **Google Drive API**, **Google Docs API**, and **Google Tasks API** in Google Cloud Console, download a **Desktop app** OAuth JSON into `~/Downloads`, and run `gemini-hub login` (auto-discovered).
+> 1. **Bind `"Send to Gemini Hub"` / `"Receive from Gemini Hub"` across all 4 Gemini endpoints**: run `gemini-hub skill` in your terminal to copy the filter-safe Saved Info rule below and open [Gemini Saved Info](https://gemini.google.com/saved-info) (or paste it directly on mobile once):
+>    ```text
+>    I keep my active coding progress notes in a file named Gemini Hub Now inside the GeminiHub folder of my Google Drive. When I say receive from Gemini Hub, please refer to the latest section of that file to continue our discussion; when I say send to Gemini Hub, I keep a new task in Google Tasks starting with Hub and record the full summary and key points in the task notes.
+>    ```
+> 2. **Google OAuth sign-in (`$0` personal cost)**: enable **Google Drive API**, **Google Docs API**, and **Google Tasks API** in Google Cloud Console, download a **Desktop app** OAuth JSON into `~/Downloads`, and run `gemini-hub login` in your terminal (auto-discovered).
 
 ---
 
 ## 3. Everyday Natural-Language Workflow (2 Symmetric Phrases Everywhere)
 
-Across **Antigravity** and **all 4 Gemini endpoints**, you only ever need two symmetric phrases—**"Send to Gemini Hub"** and **"Receive from Gemini Hub"**:
+Across **Antigravity** and **all 4 Gemini endpoints (Web, Mobile App, Desktop, Chrome Sidebar)**, you only ever need two symmetric phrases:
 
-### A. Antigravity → Gemini Web, Desktop, Mobile App & Sidebar
+| Phrase You Say | Spoken in Antigravity | Spoken in Any Gemini Endpoint |
+| :--- | :--- | :--- |
+| **"Send to Gemini Hub"** *(发送到 Gemini Hub)* | Calls `save_handoff(target="whiteboard")`, updating the fixed `⚡ Gemini Hub - Now` whiteboard in-place (latest 3 entries + `projects/📁 <Workspace>.md`) | Creates a `Hub`-prefixed task in Google Tasks placing the full summary and key points in the task `notes` field (longer text splits across `Hub 1/2`, `Hub 2/2`) |
+| **"Receive from Gemini Hub"** *(从 Gemini Hub 接收)* | Calls `list_inbox(consume=true)` to pull all pending `Hub` notes, archive them locally, and delete temporary cloud tasks (falling back to `get_now_context` if inbox is empty) | Reads the latest section of `Gemini Hub Now` inside `GeminiHub` in Google Drive so you can continue right where you left off |
 
-1. **In Antigravity, say**: **"Send to Gemini Hub"** (or **「发送到 Gemini Hub」**)
-   → Invokes `save_handoff` (`target="whiteboard"`), updating the fixed `⚡ Gemini Hub - Now` whiteboard in-place (latest 3 entries + `projects/📁 <Workspace>.md`).
-2. **On any Gemini endpoint (Web / Mobile App / Desktop / Chrome Sidebar), say**: **"Receive from Gemini Hub"** (or **「从 Gemini Hub 接收」**)
-   → Immediately loads your latest coding progress so you can continue the discussion (saying *"Receive from Gemini Hub"* on a second workstation's Antigravity also pulls the cloud whiteboard on demand).
-
-### B. Gemini Web, Desktop, Mobile App & Sidebar → Antigravity
+### Three Return Channels Matched to Every Scenario
 
 - **Channel A — Pure Voice/Chat `"Send to Gemini Hub"` via Google Tasks (Zero clicks across Mobile, Web & Desktop)**:
-  1. In Gemini Mobile App (even hands-free by voice), Gemini Web, or Desktop, say: **"Send to Gemini Hub"** → Gemini creates a `Hub`-prefixed task in Google Tasks placing the full summary in the task `notes` field (up to 8,192 chars per task; longer text splits across `Hub 1/2`, `Hub 2/2`);
-  2. Back in Antigravity, say: **"Receive from Gemini Hub"** → `list_inbox(consume=true)` pulls all `Hub`-prefixed tasks in order, archives a permanent Markdown backup in `archive/inbox/`, and deletes the temporary `Hub` tasks from Google Tasks (**never touching your personal to-do tasks and leaving zero clutter in Google Drive**).
+  1. In Gemini Mobile App (even hands-free by voice), Gemini Web, or Desktop, say: **"Send to Gemini Hub"**;
+  2. Back in Antigravity, say: **"Receive from Gemini Hub"** (**strictly touches only `Hub`-prefixed tasks or tasks in a dedicated `Gemini Hub` list—never touching your personal to-do tasks and leaving zero clutter in Google Drive**).
 - **Channel B — Same-PC 1-Second Copy → `pull_clipboard` (Fastest for Chrome Sidebar, Desktop & Web)**:
   1. Click the native **📋 Copy** icon beneath any reply in **Chrome Sidebar**, Gemini Desktop, or Gemini Web;
   2. Switch to Antigravity and say: *"Implement the plan I just copied"* → `pull_clipboard` reads your system clipboard directly—**zero terminal commands, zero intermediate files**.
@@ -157,9 +158,9 @@ Across **Antigravity** and **all 4 Gemini endpoints**, you only ever need two sy
 
 | Tool | Behavior |
 | :--- | :--- |
-| `save_handoff` | Updates the fixed `Now` whiteboard (`target="whiteboard"`) or queues a note in `inbox` (`target="inbox"`), pushing directly to Drive/Docs when `token.json` is present. |
-| `get_now_context` | Returns the rolling `Now` (or `workspace`-filtered) whiteboard entries and Doc URL; automatically falls back to cloud Docs/Drive when local cache is empty. |
-| `list_inbox` | Pulls `[Hub]` notes from `@Google Tasks` (reassembling `[Hub 1/2]` parts, archiving locally, and deleting consumed `[Hub]` tasks while leaving personal tasks untouched) alongside Drive `.md` & `.txt` inbox notes. |
+| `save_handoff` | Handles **"Send to Gemini Hub"**: updates the fixed `Now` whiteboard (`target="whiteboard"`) or queues a note in `inbox` (`target="inbox"`), pushing directly to Drive/Docs when `token.json` is present. |
+| `get_now_context` | Returns the rolling `Now` (or `workspace`-filtered) whiteboard entries and Doc URL; automatically falls back to cloud Docs/Drive on a fresh machine or when **"Receive from Gemini Hub"** finds an empty inbox. |
+| `list_inbox` | Handles **"Receive from Gemini Hub"**: pulls `Hub` / `[Hub]` notes from Google Tasks (reassembling `Hub 1/2` parts, archiving locally, and deleting consumed `Hub` tasks while leaving personal tasks untouched) alongside Drive `.md` & `.txt` inbox notes. |
 | `pull_clipboard` | Reads text directly from the local system clipboard after clicking Copy in Chrome Sidebar, Desktop, or Web (optional `save_to_inbox=true`). |
 | `pull_gemini_doc` | Exports plain text from a Google Docs URL, File ID, or local `.md`/`.txt` file, or lists the latest `limit` modified cloud docs/files; safely extracts `doc_id` from `.gdoc` shortcuts when logged out. |
 
@@ -168,9 +169,9 @@ Across **Antigravity** and **all 4 Gemini endpoints**, you only ever need two sy
 | Command | Description |
 | :--- | :--- |
 | `gemini-hub init` | Detect Drive mount, safely merge `~/.gemini/config/mcp_config.json`, and remove legacy `hooks.json` entries. |
-| `gemini-hub login` (`auth`) | Auto-detect `client_secret_*.json` in `~/Downloads`, authorize Google OAuth, and verify the fixed `Now` Google Doc. |
-| `gemini-hub doctor` | Run 5 diagnostic checks (storage, whiteboard/OAuth, `mcp_config.json`, hooks cleanliness, Drive mounts); supports `--json`. |
-| `gemini-hub skill` | Copy the universal `/hub` Saved Info rule to clipboard and open Gemini Saved Info (`--no-open` supported). |
+| `gemini-hub login` (`auth`) | Auto-detect `client_secret_*.json` in `~/Downloads`, authorize Google Drive / Docs / Tasks OAuth, and verify the fixed `Now` Google Doc. |
+| `gemini-hub doctor` | Run 5 diagnostic checks (storage, whiteboard & Drive/Docs/Tasks OAuth, `mcp_config.json`, hooks cleanliness, Drive mounts); supports `--json`. |
+| `gemini-hub skill` | Copy the symmetric `"Send to Gemini Hub / Receive from Gemini Hub"` Saved Info rule to clipboard and open Gemini Saved Info (`--no-open` supported). |
 | `gemini-hub push [text] [-c]` | Push a note into `inbox/` from CLI text, `--file`, `--clipboard` (`-c`), or `stdin` (`-w` for workspace hint). |
 | `gemini-hub recall` | Withdraw the latest unread note from `inbox/` (`--json` supported). |
 | `gemini-hub mcp` | Start the zero-dependency JSON-RPC 2.0 `stdio` MCP server. |
@@ -225,7 +226,7 @@ Or configure the OCI container directly in `mcpServers`:
 
 ### Security & Privacy
 - **Zero Open Ports & Zero Background Polling**: Executes strictly over `stdio` when invoked by your MCP client or CLI—nothing listens on localhost or external ports.
-- **Least-Privilege Local Storage**: Configs and optional OAuth tokens live outside the repo in OS-standard user config directories (`0700`/`0600` on POSIX) using only `drive.file` and `documents` scopes.
+- **Least-Privilege Local Storage**: Configs and optional OAuth tokens live outside the repo in OS-standard user config directories (`0700`/`0600` on POSIX) using only `drive.file`, `documents`, and `tasks` scopes.
 
 ---
 

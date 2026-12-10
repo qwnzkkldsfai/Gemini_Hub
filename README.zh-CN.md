@@ -32,7 +32,7 @@
 
 ## 一、 核心设计：只要同一个 Google 账号，四端与 IDE 天然互通
 
-**Gemini 网页版（`gemini.google.com`）**、**Gemini Desktop 桌面端**、**手机端 Gemini App** 与 **Chrome 浏览器侧边栏**本身共享同一个 Google 账号的云端生态（Google Drive / Google Docs / 已保存的信息），唯独与本地 **Antigravity** 代码会话隔着一堵墙。
+**Gemini 网页版（`gemini.google.com`）**、**Gemini Desktop 桌面端**、**手机端 Gemini App** 与 **Chrome 浏览器侧边栏**本身共享同一个 Google 账号的云端生态（Google Drive / Google Docs / Google Tasks / 已保存的信息），唯独与本地 **Antigravity** 代码会话隔着一堵墙。
 
 `Gemini_Hub v0.2.0` 做了一次彻底减法——砍掉旧版所有常驻后台轮询进程、生命周期自动钩子、全局快捷键拦截与未打包浏览器插件，收敛为一个**平时 0% CPU、仅在对话点名时按需读写的标准 5 工具 `stdio` MCP**：
 
@@ -48,16 +48,16 @@
 ```mermaid
 flowchart LR
     subgraph AG["Antigravity (按需 Stdio MCP · 零后台)"]
-        T1["save_handoff (更新白板 | 投递收件箱)"]
-        T2["get_now_context (读白板 · 本地空时自动拉云端)"]
-        T3["list_inbox (拉取 @Google Tasks 邮筒 + 云盘收件箱并自动清理)"]
+        T1["save_handoff (发送到 Gemini Hub 更新白板)"]
+        T2["get_now_context (换机从 Gemini Hub 接收白板)"]
+        T3["list_inbox (从 Gemini Hub 接收待办邮筒并自动清理)"]
         T4["pull_clipboard (同机点复制 1 秒直读剪贴板)"]
         T5["pull_gemini_doc (超长万字云文档导出直拉)"]
     end
 
     subgraph Cloud["同一 Google 账号云端中枢"]
         NowDoc["⚡ 刚刚 (Gemini Hub Now) 固定白板"]
-        TasksBox["@Google Tasks 隐形邮筒 ([Hub] 前缀待办 · 阅后自动清理)"]
+        TasksBox["Google Tasks 隐形邮筒 (Hub 前缀待办 · 阅后自动清理)"]
         Exported["Gemini「导出到 Google 文档」/ 云盘 inbox"]
     end
 
@@ -122,27 +122,28 @@ gemini-hub init --lang zh-CN
 | Linux / 无桌面同步盘电脑，或多台无盘设备纯云端互通 | **需要运行一次** | 全程通过 Google Drive / Docs / Tasks API 按需读写同一账号云端数据。 |
 
 > **一次性双向口令绑定（强烈推荐）**：
-> - **绑定四端对称口令「发送到 Gemini Hub / 从 Gemini Hub 接收」**：运行 `gemini-hub skill`，会自动把双向记忆说明复制到剪贴板并打开 [Gemini 已保存的信息](https://gemini.google.com/saved-info)，按 `Ctrl+V` 保存一次后，网页版、Desktop、手机 App、浏览器侧边栏四个端立即与 Antigravity 共用同一套极简口令！
-> - **完成 Google OAuth 授权（免费 `$0`）**：在 Google Cloud Console 启用 **Google Drive API**、**Google Docs API** 与 **Google Tasks API**，创建类型为 **桌面应用（Desktop app）** 的 OAuth 凭据并下载 JSON 到系统 `Downloads` 文件夹，直接运行 `gemini-hub login` 即可自动识别并弹窗完成授权。
+> 1. **绑定四端对称口令「发送到 Gemini Hub / 从 Gemini Hub 接收」**：在本地终端运行 `gemini-hub skill`，会自动将下方过审记忆文本复制到剪贴板并打开 [Gemini 已保存的信息](https://gemini.google.com/saved-info)（手机端也可直接复制下方纯文本粘入保存一次）：
+>    ```text
+>    我在云端硬盘的 GeminiHub 文件夹中保存了一份名为 Gemini Hub Now 的开发进度笔记。当我说从 Gemini Hub 接收时，指的是读取这份笔记里的最新内容并接着聊；当我说发送到 Gemini Hub 时，我习惯在 Google Tasks 中新建一条以 Hub 开头的待办，并把当前整理好的完整方案与要点记在待办详情里。
+>    ```
+> 2. **完成 Google OAuth 授权（免费 `$0`）**：在 Google Cloud Console 启用 **Google Drive API**、**Google Docs API** 与 **Google Tasks API**，创建类型为 **桌面应用（Desktop app）** 的 OAuth 凭据并下载 JSON 到系统 `Downloads` 文件夹，在本地终端运行 `gemini-hub login` 即可自动识别并弹窗完成授权。
 
 ---
 
 ## 三、 日常丝滑对话用法（全端通用两句口令）
 
-接入完成后，不管你在 **Antigravity** 还是在 **Gemini 四端**，日常接力永远只需两句对称口令——**「发送到 Gemini Hub」** 与 **「从 Gemini Hub 接收」**：
+接入完成后，不管你在 **Antigravity** 还是在 **Gemini 四端（网页版 / 手机语音 / Desktop / 侧边栏）**，日常跨端接力永远只需两句对称口令：
 
-### 1. 从 Antigravity 交接到 Gemini 四端
+| 你说的一句话 | 在 Antigravity 里说 | 在 Gemini 四端里说 |
+| :--- | :--- | :--- |
+| **「发送到 Gemini Hub」** | 自动调用 `save_handoff(target="whiteboard")`，原地更新固定白板 `⚡ 刚刚 (Gemini Hub Now)`（滚动保留最近 3 条 + 项目留底） | 自动在 Google Tasks 新建 `Hub` 开头待办，把当前整理好的完整方案与要点写进待办详情（超长自动按 `Hub 1/2`、`Hub 2/2` 分条） |
+| **「从 Gemini Hub 接收」** | 自动调用 `list_inbox(consume=true)` 拉回四端发来的方案、本地归档留底并当场删掉云端临时待办（为空时自动回退读取最新云端白板） | 即刻读取云端硬盘 `GeminiHub` 中 `Gemini Hub Now` 的最新开发进展并顺着往下聊 |
 
-1. **在 Antigravity 里说**：**「发送到 Gemini Hub」**
-   → 自动调用 `save_handoff`（`target="whiteboard"`），原地更新固定白板 `⚡ 刚刚 (Gemini Hub Now)`（置顶最新一条、滚动保留最近 3 条，并同步归档到 `projects/📁 <项目名>.md`）。
-2. **切到任意一端 Gemini（网页版 / 手机 App / Desktop / 侧边栏）说**：**「从 Gemini Hub 接收」**
-   → 即刻读取云盘最新开发进度并顺着往下聊（换到另一台新电脑的 Antigravity 说「从 Gemini Hub 接收」同样按需从云端拉回最新白板）。
-
-### 2. 从 Gemini 四端把讨论结论传回 Antigravity
+### 三种回传通道按场景随手选
 
 - **入口 A — 全四端纯靠说话（网页版 / 手机语音 / Desktop 零点击首选）**：
-  1. 在手机 Gemini App（哪怕走路纯语音）、网页版或 Desktop 里说：**「发送到 Gemini Hub」** → Gemini 自动在 Google Tasks 新建 `Hub` 开头的待办任务，把完整方案与要点写进待办详情（单条最高 8,192 字，超长支持 `Hub 1/2`、`Hub 2/2` 分条）；
-  2. 回到 Antigravity 只说：**「从 Gemini Hub 接收」** → 自动调用 `list_inbox(consume=true)` 拉回全文、在本地 `archive/inbox/` 归档留底，并当场从 Google Tasks 删掉这些临时任务（**绝不触碰你自己的日常待办事项，云盘也不留任何零散导出文件**）。
+  1. 在手机 Gemini App（哪怕走路纯语音）、网页版或 Desktop 里说：**「发送到 Gemini Hub」**；
+  2. 回到 Antigravity 只说：**「从 Gemini Hub 接收」**（**严格只处理 `Hub` 前缀或 `Gemini Hub` 专用列表待办，绝不触碰你自己的日常待办事项，云盘也不留零散垃圾文件**）。
 - **入口 B — 同台电脑 1 秒直达：点一下原生「复制」图标（Chrome 侧边栏 / Desktop / 网页版同屏最快）**：
   1. 在右侧 **Chrome 浏览器侧边栏**（或同机的网页版 / Desktop）点一下回复底部的原生 **📋 复制** 图标；
   2. 切回左侧 Antigravity 直接说：*「按我刚复制的方案改」* → 自动调用 `pull_clipboard` 直接读取本机剪贴板全文，**零终端命令、零中间文件**。
@@ -157,9 +158,9 @@ gemini-hub init --lang zh-CN
 
 | 工具名 | 作用与触发行为 |
 | :--- | :--- |
-| `save_handoff` | `target="whiteboard"` 原地更新固定 `Now` 白板与项目留底；`target="inbox"` 向收件箱投递待办纸条。存在 `token.json` 时当场直推云端。 |
-| `get_now_context` | 读取最新 `Now`（或指定 `workspace`）滚动白板摘要及云文档直达链接；本地缓存为空时自动按需拉取云端白板。 |
-| `list_inbox` | 同时按需拉取 `@Google Tasks` 中的 `[Hub]` 隐形邮筒（支持 `[Hub 1/2]` 分片还原，消费后本地留底并自动删云端临时任务，绝不动个人日常待办）以及云盘 `.md`/`.txt` 收件箱。 |
+| `save_handoff` | 响应 **「发送到 Gemini Hub」**：`target="whiteboard"` 原地更新固定 `Now` 白板与项目留底；`target="inbox"` 向收件箱投递纸条。存在 `token.json` 时当场直推云端。 |
+| `get_now_context` | 读取最新 `Now`（或指定 `workspace`）滚动白板摘要及云文档直达链接；本地缓存为空或跨电脑说 **「从 Gemini Hub 接收」** 且收件箱为空时自动按需拉取云端白板。 |
+| `list_inbox` | 响应 **「从 Gemini Hub 接收」**：按需拉取 Google Tasks 中的 `Hub` / `[Hub]` 隐形邮筒（支持 `Hub 1/2` 分片还原，消费后本地留底并自动删云端临时任务，绝不动个人日常待办）及云盘 `.md`/`.txt` 收件箱。 |
 | `pull_clipboard` | 直接读取本机系统剪贴板文本（同机在侧边栏 / 网页版 / Desktop 点一下「复制」即可直读，可选 `save_to_inbox=true` 顺手入箱）。 |
 | `pull_gemini_doc` | 传入 Google Docs 链接 / ID / 本地文件名直接导出纯文本正文，或不传参列出最近修改的前 `limit` 篇云文档与文本；安全解析 `.gdoc` 快捷方式。 |
 
@@ -168,9 +169,9 @@ gemini-hub init --lang zh-CN
 | 命令 | 说明 |
 | :--- | :--- |
 | `gemini-hub init` | 探测同步盘、无损合并 `~/.gemini/config/mcp_config.json` 并清理 `hooks.json` 历史钩子。 |
-| `gemini-hub login`（别名 `auth`） | 自动扫描 `Downloads` 下最新的 `client_secret_*.json`，浏览器授权 Google OAuth 并确保固定白板就绪。 |
-| `gemini-hub doctor` | 一键输出 5 项环境体检（存储后端、白板与 OAuth、MCP 注册、历史钩子清理、系统云盘挂载），支持 `--json`。 |
-| `gemini-hub skill` | 复制四端通用 `/hub` 记忆说明到剪贴板并打开 Gemini「已保存的信息」设置页（支持 `--no-open`）。 |
+| `gemini-hub login`（别名 `auth`） | 自动扫描 `Downloads` 下最新的 `client_secret_*.json`，浏览器授权 Google Drive / Docs / Tasks OAuth 并确保固定白板就绪。 |
+| `gemini-hub doctor` | 一键输出 5 项环境体检（存储后端、白板与 Drive/Docs/Tasks OAuth、MCP 注册、历史钩子清理、系统云盘挂载），支持 `--json`。 |
+| `gemini-hub skill` | 复制四端通用「发送到 Gemini Hub / 从 Gemini Hub 接收」记忆说明到剪贴板并打开 Gemini「已保存的信息」设置页（支持 `--no-open`）。 |
 | `gemini-hub push [文本] [-c]` | 从命令行文本、`--file`、剪贴板（`-c`）或标准输入向 `inbox/` 投递纸条（支持 `-w` 指定工作区）。 |
 | `gemini-hub recall` | 撤回 `inbox/` 中最新一条尚未被消费的纸条（支持 `--json`）。 |
 | `gemini-hub mcp` | 启动零第三方 SDK 依赖的标准 JSON-RPC 2.0 `stdio` MCP 进程。 |
@@ -225,7 +226,7 @@ docker run -i --rm \
 
 ### 安全与隐私边界
 - **零开放端口、零常驻轮询**：仅在宿主调用 MCP 工具或手动执行 CLI 时通过 `stdio` 管道运行，不监听任何本地或外网端口。
-- **最小授权范围与本地权限隔离**：配置与可选 OAuth 令牌均保存在代码仓之外的系统用户配置目录（POSIX 强制 `0700`/`0600` 权限），OAuth 仅申请 `drive.file` 与 `documents` 最小必要范围，数据 100% 存储在你自己的 Google 账号名下。
+- **最小授权范围与本地权限隔离**：配置与可选 OAuth 令牌均保存在代码仓之外的系统用户配置目录（POSIX 强制 `0700`/`0600` 权限），OAuth 仅申请 `drive.file`、`documents` 与 `tasks` 最小必要范围，数据 100% 存储在你自己的 Google 账号名下。
 
 ---
 
