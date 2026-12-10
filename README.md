@@ -38,8 +38,8 @@
 
 | Dimension | Manual Copy & Paste | New Cloud Doc Every Turn | **⚡ Gemini_Hub `v0.2.0` (Pure MCP)** |
 | :--- | :--- | :--- | :--- |
-| **Antigravity → 4 Gemini Endpoints** | Constant tab switching | **1–3 min Drive search indexing lag** | **Fixed-ID `Now` whiteboard overwritten in-place (rolling 3 entries)** |
-| **4 Gemini Endpoints → Antigravity** | Manual paste only | Read-only one-way | **Zero-click "send to Hub" via `@Google Tasks` mailbox + 1-click clipboard pull + "Export to Docs" pull** |
+| **Antigravity → 4 Gemini Endpoints** | Constant tab switching | **1–3 min Drive search indexing lag** | **Say "Send to Gemini Hub": fixed-ID `Now` whiteboard overwritten in-place (rolling 3 entries)** |
+| **4 Gemini Endpoints → Antigravity** | Manual paste only | Read-only one-way | **Say "Send to Gemini Hub" via Google Tasks mailbox + 1-click clipboard pull + "Export to Docs" pull** |
 | **Idle System Overhead** | None | None | **0% idle CPU, zero open ports, zero hooks, zero Drive clutter** |
 | **Google Account Setup** | None | Manual folder cleanup | **Zero-login for clipboard & Drive Desktop; 1-command `login` unlocks `@Google Tasks` voice/chat mailbox** |
 
@@ -69,15 +69,15 @@ flowchart LR
     end
 
     T1 -->|"In-place 3-entry rolling update"| NowDoc
-    NowDoc -->|"Cross-PC on-demand pull"| T2
-    NowDoc -->|"/hub rule or @Google Drive"| GWeb
-    NowDoc -->|"/hub rule, @Google Drive, or MCP"| GDesk
-    NowDoc -->|"/hub rule or @Google Drive"| GMob
-    NowDoc -->|"/hub rule"| GSide
+    NowDoc -->|"Cross-PC 'Receive from Gemini Hub'"| T2
+    NowDoc -->|"Say 'Receive from Gemini Hub'"| GWeb
+    NowDoc -->|"Say 'Receive from Gemini Hub'"| GDesk
+    NowDoc -->|"Say 'Receive from Gemini Hub'"| GMob
+    NowDoc -->|"Say 'Receive from Gemini Hub'"| GSide
 
-    GWeb -->|"Say 'send to Hub'"| TasksBox
-    GMob -->|"Voice/Chat 'send to Hub'"| TasksBox
-    GDesk -->|"Say 'send to Hub' or click Copy"| TasksBox
+    GWeb -->|"Say 'Send to Gemini Hub'"| TasksBox
+    GMob -->|"Voice/Chat 'Send to Gemini Hub'"| TasksBox
+    GDesk -->|"Say 'Send to Gemini Hub' or Copy"| TasksBox
     GSide -->|"Click native Copy icon"| T4
     GWeb -->|"10k+ word 'Export to Docs'"| Exported
 
@@ -118,32 +118,31 @@ One command handles everything safely:
 | Your Setup | `gemini-hub login` Needed? | Why |
 | :--- | :---: | :--- |
 | Same-PC 1-click Copy (`pull_clipboard`) + Google Drive Desktop `.md` whiteboard sync | **No (Zero-Login)** | Reads your local clipboard directly and syncs `GeminiHub/⚡ Gemini Hub - Now.md` via your signed-in Drive Desktop mount. |
-| Zero-click **"send to Hub"** voice/chat handoff via `@Google Tasks` across Mobile/Web/Desktop + native Google Doc export | **Recommended once** | Enable **Google Tasks API**, **Drive API**, and **Docs API** in Cloud Console and run `gemini-hub login` once to unlock the `@Google Tasks` mailbox and native `.gdoc` text export. |
-| Linux / headless machines without a local Drive Desktop client | **Required once** | Syncs whiteboards, `@Google Tasks` mailbox, `.md`/`.txt` inbox queues, and exported Docs directly via Google APIs. |
+| Zero-click **"Send to Gemini Hub"** voice/chat handoff via Google Tasks across Mobile/Web/Desktop + native Google Doc export | **Recommended once** | Enable **Google Tasks API**, **Drive API**, and **Docs API** in Cloud Console and run `gemini-hub login` once to unlock the Google Tasks mailbox and native `.gdoc` text export. |
+| Linux / headless machines without a local Drive Desktop client | **Required once** | Syncs whiteboards, Google Tasks mailbox, `.md`/`.txt` inbox queues, and exported Docs directly via Google APIs. |
 
 > **1-Time Bidirectional Rule Setup (Recommended)**:
-> - **Bind `/hub` + `"send to Hub"` across all 4 Gemini endpoints**: run `gemini-hub skill`, paste the copied bidirectional rule into [Gemini Saved Info](https://gemini.google.com/saved-info), and save once—Gemini Web, Desktop, Mobile App, and Chrome Sidebar will immediately understand both `/hub` (read whiteboard) and *"send to Hub"* (write `[Hub]` note to `@Google Tasks`).
+> - **Bind `"Send to Gemini Hub"` / `"Receive from Gemini Hub"` across all 4 Gemini endpoints**: run `gemini-hub skill`, paste the copied rule into [Gemini Saved Info](https://gemini.google.com/saved-info), and save once—Gemini Web, Desktop, Mobile App, and Chrome Sidebar will share the exact same two symmetric phrases as Antigravity.
 > - **Google OAuth sign-in (`$0` personal cost)**: enable **Google Drive API**, **Google Docs API**, and **Google Tasks API** in Google Cloud Console, download a **Desktop app** OAuth JSON into `~/Downloads`, and run `gemini-hub login` (auto-discovered).
 
 ---
 
-## 3. Everyday Natural-Language Workflow
+## 3. Everyday Natural-Language Workflow (2 Symmetric Phrases Everywhere)
 
-Open a new Antigravity conversation (or refresh MCP servers) and ask in plain language—no need to memorize tool arguments:
+Across **Antigravity** and **all 4 Gemini endpoints**, you only ever need two symmetric phrases—**"Send to Gemini Hub"** and **"Receive from Gemini Hub"**:
 
 ### A. Antigravity → Gemini Web, Desktop, Mobile App & Sidebar
 
-- **In Antigravity, simply say**:
-  - *"Save our current architecture progress and open questions to the Gemini Hub whiteboard."* → Invokes `save_handoff` (`target="whiteboard"`), updating the fixed `⚡ Gemini Hub - Now` whiteboard in-place (latest 3 entries + `projects/📁 <Workspace>.md`).
-- **Pick up immediately on any Gemini endpoint**:
-  - **Gemini Web / Mobile App / Chrome Sidebar**: Type `/hub Compare the two approaches from my latest progress` (or `@Google Drive Gemini Hub Now`).
-  - **Gemini Desktop / Second Workstation**: Ask *"Read my latest Gemini Hub context"*—even on a fresh machine with an empty cache, `get_now_context` pulls the cloud whiteboard on demand.
+1. **In Antigravity, say**: **"Send to Gemini Hub"** (or **「发送到 Gemini Hub」**)
+   → Invokes `save_handoff` (`target="whiteboard"`), updating the fixed `⚡ Gemini Hub - Now` whiteboard in-place (latest 3 entries + `projects/📁 <Workspace>.md`).
+2. **On any Gemini endpoint (Web / Mobile App / Desktop / Chrome Sidebar), say**: **"Receive from Gemini Hub"** (or **「从 Gemini Hub 接收」**)
+   → Immediately loads your latest coding progress so you can continue the discussion (saying *"Receive from Gemini Hub"* on a second workstation's Antigravity also pulls the cloud whiteboard on demand).
 
-### B. Gemini Web, Desktop, Mobile App & Sidebar → Antigravity (3 Zero-Friction Channels)
+### B. Gemini Web, Desktop, Mobile App & Sidebar → Antigravity
 
-- **Channel A — Pure Voice/Chat `"Send to Hub"` via Google Tasks (Zero clicks across Mobile, Web & Desktop)**:
-  1. In Gemini Mobile App (even hands-free by voice), Gemini Web, or Desktop, just say: *"Send our final refactoring plan to Hub"* → Gemini creates a task starting with `Hub` (or `[Hub]`) in Google Tasks placing the full summary in the task `notes` field (up to 8,192 chars per task; longer text splits across `Hub 1/2`, `Hub 2/2`);
-  2. Back in Antigravity, simply say: *"Check my Hub inbox"* → `list_inbox(consume=true)` pulls all `Hub`-prefixed tasks in order, archives a permanent Markdown backup in `archive/inbox/`, and deletes the temporary `Hub` tasks from Google Tasks (**never touching your personal to-do tasks and leaving zero clutter in Google Drive**).
+- **Channel A — Pure Voice/Chat `"Send to Gemini Hub"` via Google Tasks (Zero clicks across Mobile, Web & Desktop)**:
+  1. In Gemini Mobile App (even hands-free by voice), Gemini Web, or Desktop, say: **"Send to Gemini Hub"** → Gemini creates a `Hub`-prefixed task in Google Tasks placing the full summary in the task `notes` field (up to 8,192 chars per task; longer text splits across `Hub 1/2`, `Hub 2/2`);
+  2. Back in Antigravity, say: **"Receive from Gemini Hub"** → `list_inbox(consume=true)` pulls all `Hub`-prefixed tasks in order, archives a permanent Markdown backup in `archive/inbox/`, and deletes the temporary `Hub` tasks from Google Tasks (**never touching your personal to-do tasks and leaving zero clutter in Google Drive**).
 - **Channel B — Same-PC 1-Second Copy → `pull_clipboard` (Fastest for Chrome Sidebar, Desktop & Web)**:
   1. Click the native **📋 Copy** icon beneath any reply in **Chrome Sidebar**, Gemini Desktop, or Gemini Web;
   2. Switch to Antigravity and say: *"Implement the plan I just copied"* → `pull_clipboard` reads your system clipboard directly—**zero terminal commands, zero intermediate files**.

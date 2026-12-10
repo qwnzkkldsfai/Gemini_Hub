@@ -38,8 +38,8 @@
 
 | 维度 | 手动复制粘贴 | 每轮新建临时云文档 | **⚡ Gemini_Hub `v0.2.0`（纯 MCP）** |
 | :--- | :--- | :--- | :--- |
-| **Antigravity → Gemini 四端** | 反复切窗粘贴，打断思路 | **卡在 1～3 分钟新文档搜索索引延迟** | **固定 ID `Now` 白板原地滚动擦写（最近 3 条），秒读不丢历史** |
-| **Gemini 四端 → Antigravity** | 纯手动搬运 | 单向只读，无法回传 | **说一句「发到 Hub」走 `@Google Tasks` 隐形邮筒 + 同机点「复制」直读剪贴板 + 云文档导出兜底** |
+| **Antigravity → Gemini 四端** | 反复切窗粘贴，打断思路 | **卡在 1～3 分钟新文档搜索索引延迟** | **说一句「发送到 Gemini Hub」，固定 ID `Now` 白板原地滚动擦写（最近 3 条）** |
+| **Gemini 四端 → Antigravity** | 纯手动搬运 | 单向只读，无法回传 | **说一句「发送到 Gemini Hub」走 Google Tasks 隐形邮筒 + 同机点「复制」直读剪贴板** |
 | **平时后台占用与打扰** | 无 | 无 | **0% CPU、零监听端口、零弹窗钩子、零云盘垃圾文件** |
 | **Google 账号接入成本** | 无 | 每次手动整理目录 | **同机剪贴板与桌面云盘零登录秒通；开启跨端一句话投递仅需一次 `login`** |
 
@@ -69,15 +69,15 @@ flowchart LR
     end
 
     T1 -->|"原地滚动更新最近 3 条"| NowDoc
-    NowDoc -->|"换电脑按需拉取"| T2
-    NowDoc -->|"/hub 规则 或 @Google Drive"| GWeb
-    NowDoc -->|"/hub 规则、@Google Drive 或 MCP"| GDesk
-    NowDoc -->|"/hub 规则 或 @Google Drive"| GMob
-    NowDoc -->|"/hub 规则"| GSide
+    NowDoc -->|"换电脑说「从 Gemini Hub 接收」"| T2
+    NowDoc -->|"说「从 Gemini Hub 接收」"| GWeb
+    NowDoc -->|"说「从 Gemini Hub 接收」"| GDesk
+    NowDoc -->|"说「从 Gemini Hub 接收」"| GMob
+    NowDoc -->|"说「从 Gemini Hub 接收」"| GSide
 
-    GWeb -->|"说一句「发到 Hub」"| TasksBox
-    GMob -->|"语音/打字「发到 Hub」"| TasksBox
-    GDesk -->|"说「发到 Hub」或点复制"| TasksBox
+    GWeb -->|"说「发送到 Gemini Hub」"| TasksBox
+    GMob -->|"语音/打字「发送到 Gemini Hub」"| TasksBox
+    GDesk -->|"说「发送到 Gemini Hub」或点复制"| TasksBox
     GSide -->|"点原生「复制」图标"| T4
     GWeb -->|"万字长文「导出到文档」"| Exported
 
@@ -118,32 +118,31 @@ gemini-hub init --lang zh-CN
 | 你的使用场景 | 是否需要 `gemini-hub login` | 说明 |
 | :--- | :---: | :--- |
 | 同台电脑点「复制」用 `pull_clipboard` 直读 + 桌面同步盘 `.md` 白板同步 | **不需要（零登录即通）** | 直接复用本机剪贴板与桌面同步盘已登录的 Google 账号同步 `GeminiHub/⚡ 刚刚 (Gemini Hub Now).md`。 |
-| 在手机 / 网页 / Desktop 对 Gemini 说一句 **「发到 Hub」** 零点击回传 + 直拉「导出到 Google 文档」正文 | **推荐运行一次** | 启用 Google Cloud 中的 **Google Tasks API**、**Drive API** 与 **Docs API** 后运行一次 `gemini-hub login`，即可打通 `@Google Tasks` 隐形邮筒与原生 `.gdoc` 正文直拉。 |
+| 在手机 / 网页 / Desktop 对 Gemini 说一句 **「发送到 Gemini Hub」** 零点击回传 + 直拉「导出到 Google 文档」正文 | **推荐运行一次** | 启用 Google Cloud 中的 **Google Tasks API**、**Drive API** 与 **Docs API** 后运行一次 `gemini-hub login`，即可打通 Google Tasks 隐形邮筒与原生 `.gdoc` 正文直拉。 |
 | Linux / 无桌面同步盘电脑，或多台无盘设备纯云端互通 | **需要运行一次** | 全程通过 Google Drive / Docs / Tasks API 按需读写同一账号云端数据。 |
 
 > **一次性双向口令绑定（强烈推荐）**：
-> - **绑定四端通用 `/hub` +「发到 Hub」双向规则**：运行 `gemini-hub skill`，会自动把双向记忆规则复制到剪贴板并打开 [Gemini 已保存的信息](https://gemini.google.com/saved-info)，按 `Ctrl+V` 保存一次后，网页版、Desktop、手机 App、浏览器侧边栏四个端立即同时学会 **「`/hub` 读进展」** 与 **「『发到 Hub』写进 `@Google Tasks` 邮筒」**！
+> - **绑定四端对称口令「发送到 Gemini Hub / 从 Gemini Hub 接收」**：运行 `gemini-hub skill`，会自动把双向记忆说明复制到剪贴板并打开 [Gemini 已保存的信息](https://gemini.google.com/saved-info)，按 `Ctrl+V` 保存一次后，网页版、Desktop、手机 App、浏览器侧边栏四个端立即与 Antigravity 共用同一套极简口令！
 > - **完成 Google OAuth 授权（免费 `$0`）**：在 Google Cloud Console 启用 **Google Drive API**、**Google Docs API** 与 **Google Tasks API**，创建类型为 **桌面应用（Desktop app）** 的 OAuth 凭据并下载 JSON 到系统 `Downloads` 文件夹，直接运行 `gemini-hub login` 即可自动识别并弹窗完成授权。
 
 ---
 
-## 三、 日常丝滑对话用法（无需背工具参数）
+## 三、 日常丝滑对话用法（全端通用两句口令）
 
-接入完成后，新开一个 Antigravity 会话即可直接用自然语言指挥它读写上下文：
+接入完成后，不管你在 **Antigravity** 还是在 **Gemini 四端**，日常接力永远只需两句对称口令——**「发送到 Gemini Hub」** 与 **「从 Gemini Hub 接收」**：
 
-### 1. 从 Antigravity 同步进展到 Gemini 四端
+### 1. 从 Antigravity 交接到 Gemini 四端
 
-- **在 Antigravity 里直接说**：
-  - *「把刚才定位到的架构结论和待定问题同步到 Gemini Hub 白板」* → 自动调用 `save_handoff`（`target="whiteboard"`），原地更新固定白板 `⚡ 刚刚 (Gemini Hub Now)`（置顶最新一条、滚动保留最近 3 条，并同步归档到 `projects/📁 <项目名>.md`）。
-- **切到任意一端 Gemini 接着聊**：
-  - **Gemini 网页版 / 手机 App / Chrome 侧边栏**：输入 `/hub 帮我评估一下刚才白板里的两个备选方案`（或输入 `@Google Drive Gemini Hub Now`），即刻读到最新工程上下文。
-  - **Gemini Desktop / 另一台电脑的 Antigravity**：直接说 *「读一下 Gemini Hub 最新白板」*，即使新电脑本地缓存为空，`get_now_context` 也会按需从云端拉回最新内容。
+1. **在 Antigravity 里说**：**「发送到 Gemini Hub」**
+   → 自动调用 `save_handoff`（`target="whiteboard"`），原地更新固定白板 `⚡ 刚刚 (Gemini Hub Now)`（置顶最新一条、滚动保留最近 3 条，并同步归档到 `projects/📁 <项目名>.md`）。
+2. **切到任意一端 Gemini（网页版 / 手机 App / Desktop / 侧边栏）说**：**「从 Gemini Hub 接收」**
+   → 即刻读取云盘最新开发进度并顺着往下聊（换到另一台新电脑的 Antigravity 说「从 Gemini Hub 接收」同样按需从云端拉回最新白板）。
 
-### 2. 从 Gemini 四端把讨论结论传回 Antigravity（三种零摩擦入口）
+### 2. 从 Gemini 四端把讨论结论传回 Antigravity
 
-- **入口 A — 全四端纯靠说话：「发到 Hub」（网页版 / 手机语音 / Desktop 零点击首选）**：
-  1. 在手机 Gemini App（哪怕走路语音聊天）、网页版或 Desktop 里直接说一句：*「把刚才敲定的改造方案发到 Hub」* → Gemini 根据你保存的习惯在 Google Tasks 中新建以 `Hub`（或 `[Hub]`）开头的待办任务，把完整要点写进待办详情（单条最高 8,192 字，超长支持 `Hub 1/2`、`Hub 2/2` 分条）；
-  2. 回到 Antigravity 只说一句：*「收一下 Hub」* → `list_inbox(consume=true)` 自动拉回所有 `Hub` 前缀内容、在本地 `archive/inbox/` 归档备份，并当场从 Google Tasks 删掉这些临时任务（**绝不触碰你自己的日常待办事项，云盘也不留任何零散导出文件**）。
+- **入口 A — 全四端纯靠说话（网页版 / 手机语音 / Desktop 零点击首选）**：
+  1. 在手机 Gemini App（哪怕走路纯语音）、网页版或 Desktop 里说：**「发送到 Gemini Hub」** → Gemini 自动在 Google Tasks 新建 `Hub` 开头的待办任务，把完整方案与要点写进待办详情（单条最高 8,192 字，超长支持 `Hub 1/2`、`Hub 2/2` 分条）；
+  2. 回到 Antigravity 只说：**「从 Gemini Hub 接收」** → 自动调用 `list_inbox(consume=true)` 拉回全文、在本地 `archive/inbox/` 归档留底，并当场从 Google Tasks 删掉这些临时任务（**绝不触碰你自己的日常待办事项，云盘也不留任何零散导出文件**）。
 - **入口 B — 同台电脑 1 秒直达：点一下原生「复制」图标（Chrome 侧边栏 / Desktop / 网页版同屏最快）**：
   1. 在右侧 **Chrome 浏览器侧边栏**（或同机的网页版 / Desktop）点一下回复底部的原生 **📋 复制** 图标；
   2. 切回左侧 Antigravity 直接说：*「按我刚复制的方案改」* → 自动调用 `pull_clipboard` 直接读取本机剪贴板全文，**零终端命令、零中间文件**。

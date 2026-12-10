@@ -54,29 +54,36 @@ def _tool_spec(name: str, description: str, properties: dict[str, Any], required
     return {"name": name, "description": description, "inputSchema": schema}
 
 
+MCP_SERVER_INSTRUCTIONS = (
+    "Gemini Hub bridges Antigravity and the 4 Gemini endpoints (Web, Mobile App, Desktop, Chrome Sidebar) on the same Google account.\n"
+    "- When the user says '发送到 Gemini Hub' / 'Send to Gemini Hub': call `save_handoff` with `target='whiteboard'` to update the fixed Google Docs 'Now' whiteboard.\n"
+    "- When the user says '从 Gemini Hub 接收' / 'Receive from Gemini Hub': call `list_inbox` with `consume=true` first to receive and auto-clean pending `Hub` notes from Google Tasks and Drive inbox; if `count` is 0, call `get_now_context` to load the latest whiteboard handoff.\n"
+    "- When the user copied a Gemini reply on the same PC: call `pull_clipboard`."
+)
+
 MCP_TOOLS_SPEC: list[dict[str, Any]] = [
     _tool_spec(
         "save_handoff",
-        "Save a context handoff note to Gemini Hub inbox (`target='inbox'`) or fixed Google Docs 'Now' whiteboard (`target='whiteboard'`).",
+        "When the user says '发送到 Gemini Hub' / 'Send to Gemini Hub', call with `target='whiteboard'` to update the fixed Google Docs 'Now' whiteboard (or `target='inbox'` to queue an inbox note).",
         {
             "summary": {"type": "string", "description": "Main handoff summary or markdown note."},
             "workspace": {"type": "string", "description": "Optional workspace/repository name."},
             "user_goal": {"type": "string", "description": "Optional high-level user objective."},
             "source_url": {"type": "string", "description": "Optional reference URL."},
-            "target": {"type": "string", "enum": ["inbox", "whiteboard"], "default": "inbox", "description": "Destination: 'inbox' or 'whiteboard'."},
+            "target": {"type": "string", "enum": ["inbox", "whiteboard"], "default": "inbox", "description": "Destination: pass 'whiteboard' for '发送到 Gemini Hub' / 'Send to Gemini Hub', or 'inbox' for unread inbox queue."},
         },
         required=["summary"],
     ),
     _tool_spec(
         "get_now_context",
-        "Retrieve latest engineering context from the 'Now' rolling whiteboard (pulling on-demand from Google Docs/Drive if local cache is empty).",
+        "Retrieve latest engineering context from the 'Now' rolling whiteboard (pulling on-demand from Google Docs/Drive if local cache is empty; also call as fallback for '从 Gemini Hub 接收' / 'Receive from Gemini Hub' when `list_inbox` returns 0 notes).",
         {"workspace": {"type": "string", "description": "Optional workspace name filter."}},
     ),
     _tool_spec(
         "list_inbox",
-        "Sync on-demand from Google Tasks (`[Hub]` notes created by voice/chat across Gemini Web/Desktop/Mobile/Sidebar) and Drive `.md`/`.txt` inbox, optionally consuming and auto-cleaning them.",
+        "When the user says '从 Gemini Hub 接收' / 'Receive from Gemini Hub', call with `consume=true` to pull and auto-clean pending `Hub` notes from Google Tasks (created across Gemini Web/Desktop/Mobile/Sidebar) and Drive `.md`/`.txt` inbox.",
         {
-            "consume": {"type": "boolean", "default": False, "description": "Archive notes and delete consumed `[Hub]` Google Tasks after reading."},
+            "consume": {"type": "boolean", "default": False, "description": "Pass true for '从 Gemini Hub 接收' to archive notes locally and delete consumed `Hub` Google Tasks."},
             "workspace": {"type": "string", "description": "Optional workspace path/name filter."},
         },
     ),
@@ -551,7 +558,16 @@ class GeminiHubMCPHandler:
         if msg_id is None:
             return None
         if method == "initialize":
-            return {"jsonrpc": "2.0", "id": msg_id, "result": {"protocolVersion": MCP_PROTOCOL_VERSION, "capabilities": {"tools": {}}, "serverInfo": {"name": "gemini-hub", "version": __version__}}}
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "result": {
+                    "protocolVersion": MCP_PROTOCOL_VERSION,
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "gemini-hub", "version": __version__},
+                    "instructions": MCP_SERVER_INSTRUCTIONS,
+                },
+            }
         if method == "ping":
             return {"jsonrpc": "2.0", "id": msg_id, "result": {}}
         if method == "tools/list":

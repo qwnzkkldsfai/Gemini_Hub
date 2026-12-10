@@ -875,15 +875,27 @@ def test_pull_clipboard_direct_read_truncation_and_optional_inbox_save(
 
 def test_bidirectional_saved_info_rule_is_filter_safe_and_covers_drive_and_tasks() -> None:
     from gemini_hub.i18n import t
+    from gemini_hub.mcp_server import MCP_SERVER_INSTRUCTIONS, MCP_TOOLS_SPEC
 
-    for lang in ("zh-CN", "en"):
-        rule = t("saved_info_hub_rule", lang=lang, title=t("now_doc_title", lang=lang))
+    zh_rule = t("saved_info_hub_rule", lang="zh-CN", title=t("now_doc_title", lang="zh-CN"))
+    en_rule = t("saved_info_hub_rule", lang="en", title=t("now_doc_title", lang="en"))
+    assert "发送到 Gemini Hub" in zh_rule
+    assert "从 Gemini Hub 接收" in zh_rule
+    assert "send to Gemini Hub" in en_rule
+    assert "receive from Gemini Hub" in en_rule
+
+    for rule in (zh_rule, en_rule):
         assert "Gemini Hub Now" in rule
         assert "Google Tasks" in rule
-        assert "Hub" in rule
         # Must stay free of @Extension / slash-command / bracket tokens blocked by Gemini Saved Info filter
         assert "@" not in rule
         assert "/hub" not in rule.lower()
         assert "[" not in rule and "]" not in rule
+
+    assert "发送到 Gemini Hub" in MCP_SERVER_INSTRUCTIONS
+    assert "从 Gemini Hub 接收" in MCP_SERVER_INSTRUCTIONS
+    by_tool = {spec["name"]: spec["description"] for spec in MCP_TOOLS_SPEC}
+    assert "发送到 Gemini Hub" in by_tool["save_handoff"]
+    assert "从 Gemini Hub 接收" in by_tool["list_inbox"]
 
 
