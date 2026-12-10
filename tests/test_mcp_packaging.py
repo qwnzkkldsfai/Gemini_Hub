@@ -201,7 +201,13 @@ def test_mcp_stdio_subprocess_initialize_and_tools_list(isolated_hub_env: dict[s
     assert tools_resp["id"] == 2
     tools = tools_resp["result"]["tools"]
     tool_names = {tool["name"] for tool in tools}
-    assert tool_names == {"save_handoff", "get_now_context", "list_inbox", "pull_gemini_doc"}
+    assert tool_names == {
+        "save_handoff",
+        "get_now_context",
+        "list_inbox",
+        "pull_gemini_doc",
+        "pull_clipboard",
+    }
     for tool in tools:
         assert tool["inputSchema"]["type"] == "object"
 

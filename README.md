@@ -34,14 +34,14 @@
 
 **Gemini Web (`gemini.google.com`)**, **Gemini Desktop**, **Gemini Mobile App**, and **Chrome Sidebar** already share a single Google account in the cloud—yet remain isolated from your local **Antigravity** coding sessions.
 
-`Gemini_Hub v0.2.0` removes resident background pollers, lifecycle hooks, global hotkey listeners, and unpacked browser add-ons in favor of a **pure, on-demand 4-tool `stdio` MCP package** with 0% idle CPU and zero Drive clutter:
+`Gemini_Hub v0.2.0` removes resident background pollers, lifecycle hooks, global hotkey listeners, and unpacked browser add-ons in favor of a **pure, on-demand 5-tool `stdio` MCP package** with 0% idle CPU and zero Drive clutter:
 
 | Dimension | Manual Copy & Paste | New Cloud Doc Every Turn | **⚡ Gemini_Hub `v0.2.0` (Pure MCP)** |
 | :--- | :--- | :--- | :--- |
 | **Antigravity → 4 Gemini Endpoints** | Constant tab switching | **1–3 min Drive search indexing lag** | **Fixed-ID `Now` whiteboard overwritten in-place (rolling 3 entries)** |
-| **4 Gemini Endpoints → Antigravity** | Manual paste only | Read-only one-way | **Native "Export to Docs" plain-text pull + queued `inbox` notes** |
-| **Idle System Overhead** | None | None | **0% idle CPU, zero open ports, zero hooks, zero browser add-ons** |
-| **Google Account Setup** | None | Manual folder cleanup | **Zero-login when Drive Desktop is mounted; 1-command `login` for pure API** |
+| **4 Gemini Endpoints → Antigravity** | Manual paste only | Read-only one-way | **Zero-click "send to Hub" via `@Google Tasks` mailbox + 1-click clipboard pull + "Export to Docs" pull** |
+| **Idle System Overhead** | None | None | **0% idle CPU, zero open ports, zero hooks, zero Drive clutter** |
+| **Google Account Setup** | None | Manual folder cleanup | **Zero-login for clipboard & Drive Desktop; 1-command `login` unlocks `@Google Tasks` voice/chat mailbox** |
 
 ### Architecture Overview
 
@@ -50,14 +50,15 @@ flowchart LR
     subgraph AG["Antigravity (On-Demand Stdio MCP · Zero Background)"]
         T1["save_handoff (whiteboard | inbox)"]
         T2["get_now_context (auto-pulls cloud whiteboard)"]
-        T3["list_inbox (on-demand sync .md & .txt)"]
-        T4["pull_gemini_doc (export Doc URL/ID or list recent)"]
+        T3["list_inbox (pulls @Google Tasks [Hub] mailbox + Drive inbox)"]
+        T4["pull_clipboard (1-click copy direct read on same PC)"]
+        T5["pull_gemini_doc (export long Google Doc URL/ID)"]
     end
 
-    subgraph Cloud["Shared Google Account Hub (Local Sync + Optional Drive/Docs API)"]
+    subgraph Cloud["Shared Google Account Hub"]
         NowDoc["⚡ Gemini Hub - Now (Fixed Whiteboard)"]
-        Inbox["GeminiHub/inbox/*.md & *.txt"]
-        Exported["Gemini Native 'Export to Docs'"]
+        TasksBox["@Google Tasks Mailbox ([Hub] tasks · auto-cleaned on read)"]
+        Exported["Gemini 'Export to Docs' / Drive inbox"]
     end
 
     subgraph Gemini4["4 Gemini Endpoints on the Same Google Account"]
@@ -69,19 +70,19 @@ flowchart LR
 
     T1 -->|"In-place 3-entry rolling update"| NowDoc
     NowDoc -->|"Cross-PC on-demand pull"| T2
-    NowDoc -->|"/hub Saved Info rule or @Google Drive"| GWeb
+    NowDoc -->|"/hub rule or @Google Drive"| GWeb
     NowDoc -->|"/hub rule, @Google Drive, or MCP"| GDesk
     NowDoc -->|"/hub rule or @Google Drive"| GMob
     NowDoc -->|"/hub rule"| GSide
 
-    GWeb -->|"One-click Export to Docs"| Exported
-    GMob -->|"Export to Docs"| Exported
-    GMob -->|"Share Sheet -> GeminiHub/inbox/*.txt"| Inbox
-    GDesk -->|"MCP save_handoff or push -c"| Inbox
-    GSide -->|"Copy + gemini-hub push -c"| Inbox
+    GWeb -->|"Say 'send to Hub'"| TasksBox
+    GMob -->|"Voice/Chat 'send to Hub'"| TasksBox
+    GDesk -->|"Say 'send to Hub' or click Copy"| TasksBox
+    GSide -->|"Click native Copy icon"| T4
+    GWeb -->|"10k+ word 'Export to Docs'"| Exported
 
-    Exported -->|"Plain-text pull"| T4
-    Inbox -->|"On-demand sync & archive"| T3
+    TasksBox -->|"Pull full text, archive locally & delete temp task"| T3
+    Exported -->|"Plain-text pull"| T5
 ```
 
 ---
@@ -116,13 +117,13 @@ One command handles everything safely:
 
 | Your Setup | `gemini-hub login` Needed? | Why |
 | :--- | :---: | :--- |
-| Google Drive for Desktop is mounted and you exchange `.md` / `.txt` whiteboards & inbox notes | **No (Zero-Login)** | Reuses your signed-in Drive Desktop mount to sync `GeminiHub/⚡ Gemini Hub - Now.md` and `inbox/`. |
-| You click Gemini's native **"Export to Docs"** button and want Antigravity to pull full native Google Doc text directly | **Recommended once** | Local `.gdoc` files on Drive Desktop are JSON shortcuts containing `doc_id`; 1-time OAuth unlocks direct Docs/Drive API text export. |
-| Linux / headless machines without a local Drive Desktop client | **Required once** | Syncs whiteboards, `.md`/`.txt` inbox queues, and exported Docs directly via Google Drive v3 & Docs v1 APIs. |
+| Same-PC 1-click Copy (`pull_clipboard`) + Google Drive Desktop `.md` whiteboard sync | **No (Zero-Login)** | Reads your local clipboard directly and syncs `GeminiHub/⚡ Gemini Hub - Now.md` via your signed-in Drive Desktop mount. |
+| Zero-click **"send to Hub"** voice/chat handoff via `@Google Tasks` across Mobile/Web/Desktop + native Google Doc export | **Recommended once** | Enable **Google Tasks API**, **Drive API**, and **Docs API** in Cloud Console and run `gemini-hub login` once to unlock the `@Google Tasks` mailbox and native `.gdoc` text export. |
+| Linux / headless machines without a local Drive Desktop client | **Required once** | Syncs whiteboards, `@Google Tasks` mailbox, `.md`/`.txt` inbox queues, and exported Docs directly via Google APIs. |
 
-> **Optional 1-time cloud helpers**:
-> - **Universal `/hub` shortcut across all 4 Gemini endpoints**: run `gemini-hub skill`, paste the copied rule into [Gemini Saved Info](https://gemini.google.com/saved-info), and save once.
-> - **Google OAuth sign-in (`$0` personal cost)**: enable Drive API & Docs API in Google Cloud Console, download a **Desktop app** OAuth JSON into `~/Downloads`, and run `gemini-hub login` (auto-discovered).
+> **1-Time Bidirectional Rule Setup (Recommended)**:
+> - **Bind `/hub` + `"send to Hub"` across all 4 Gemini endpoints**: run `gemini-hub skill`, paste the copied bidirectional rule into [Gemini Saved Info](https://gemini.google.com/saved-info), and save once—Gemini Web, Desktop, Mobile App, and Chrome Sidebar will immediately understand both `/hub` (read whiteboard) and *"send to Hub"* (write `[Hub]` note to `@Google Tasks`).
+> - **Google OAuth sign-in (`$0` personal cost)**: enable **Google Drive API**, **Google Docs API**, and **Google Tasks API** in Google Cloud Console, download a **Desktop app** OAuth JSON into `~/Downloads`, and run `gemini-hub login` (auto-discovered).
 
 ---
 
@@ -138,28 +139,29 @@ Open a new Antigravity conversation (or refresh MCP servers) and ask in plain la
   - **Gemini Web / Mobile App / Chrome Sidebar**: Type `/hub Compare the two approaches from my latest progress` (or `@Google Drive Gemini Hub Now`).
   - **Gemini Desktop / Second Workstation**: Ask *"Read my latest Gemini Hub context"*—even on a fresh machine with an empty cache, `get_now_context` pulls the cloud whiteboard on demand.
 
-### B. Gemini Web, Desktop, Mobile App & Sidebar → Antigravity
+### B. Gemini Web, Desktop, Mobile App & Sidebar → Antigravity (3 Zero-Friction Channels)
 
-- **Workflow 1 — Native "Export to Docs" → `pull_gemini_doc` (Best for Web & Mobile App)**:
-  1. Click **Share & export → Export to Docs** under any Gemini response;
-  2. Back in Antigravity, ask: *"Pull the Google Doc I just exported from Gemini"* (or paste the Google Docs URL directly) → `pull_gemini_doc` lists recent docs and exports clean plain text.
-- **Workflow 2 — Mobile Share Sheet → `list_inbox` (Capture ideas on the go)**:
-  1. Share any mobile Gemini reply as `.txt` or `.md` into `Google Drive/GeminiHub/inbox/`;
-  2. In Antigravity, ask: *"Check and archive my unread Gemini Hub inbox notes"* → `list_inbox(consume=true)` syncs from Drive and delivers all queued notes in chronological order.
-- **Workflow 3 — Sidebar Clipboard Push**:
-  Copy any Chrome Sidebar snippet and run `gemini-hub push -c` (withdraw mistakes anytime with `gemini-hub recall`).
+- **Channel A — Pure Voice/Chat `"Send to Hub"` via `@Google Tasks` (Zero clicks across Mobile, Web & Desktop)**:
+  1. In Gemini Mobile App (even hands-free by voice), Gemini Web, or Desktop, just say: *"Send our final refactoring plan to Hub"* → Gemini calls `@Google Tasks` to create a `[Hub]` task placing the full summary in the `details/notes` field (up to 8,192 chars per task; longer text splits automatically into `[Hub 1/2]`, `[Hub 2/2]`);
+  2. Back in Antigravity, simply say: *"Check my Hub inbox"* → `list_inbox(consume=true)` pulls all `[Hub]` tasks in order, archives a permanent Markdown backup in `archive/inbox/`, and deletes the temporary `[Hub]` tasks from Google Tasks (**never touching your personal to-do tasks and leaving zero clutter in Google Drive**).
+- **Channel B — Same-PC 1-Second Copy → `pull_clipboard` (Fastest for Chrome Sidebar, Desktop & Web)**:
+  1. Click the native **📋 Copy** icon beneath any reply in **Chrome Sidebar**, Gemini Desktop, or Gemini Web;
+  2. Switch to Antigravity and say: *"Implement the plan I just copied"* → `pull_clipboard` reads your system clipboard directly—**zero terminal commands, zero intermediate files**.
+- **Channel C — 10,000+ Word Long-Form Fallback ("Export to Docs" → `pull_gemini_doc`)**:
+  For massive multi-page reports, click **Export to Docs** under a Gemini reply and ask Antigravity to *"Pull the Google Doc I just exported from Gemini"*.
 
 ---
 
 ## 4. MCP Tools & CLI Reference
 
-### 4 MCP Tools (`gemini-hub mcp`)
+### 5 MCP Tools (`gemini-hub mcp`)
 
 | Tool | Behavior |
 | :--- | :--- |
 | `save_handoff` | Updates the fixed `Now` whiteboard (`target="whiteboard"`) or queues a note in `inbox` (`target="inbox"`), pushing directly to Drive/Docs when `token.json` is present. |
 | `get_now_context` | Returns the rolling `Now` (or `workspace`-filtered) whiteboard entries and Doc URL; automatically falls back to cloud Docs/Drive when local cache is empty. |
-| `list_inbox` | Runs on-demand `sync_from_remote()` for `.md` & `.txt` notes and lists or archives (`consume=true`) unread items. |
+| `list_inbox` | Pulls `[Hub]` notes from `@Google Tasks` (reassembling `[Hub 1/2]` parts, archiving locally, and deleting consumed `[Hub]` tasks while leaving personal tasks untouched) alongside Drive `.md` & `.txt` inbox notes. |
+| `pull_clipboard` | Reads text directly from the local system clipboard after clicking Copy in Chrome Sidebar, Desktop, or Web (optional `save_to_inbox=true`). |
 | `pull_gemini_doc` | Exports plain text from a Google Docs URL, File ID, or local `.md`/`.txt` file, or lists the latest `limit` modified cloud docs/files; safely extracts `doc_id` from `.gdoc` shortcuts when logged out. |
 
 ### 7 CLI Subcommands
@@ -251,7 +253,7 @@ All core `Gemini_Hub`, `VaultGraph Core`, and `mcpguard-core` source code in the
 
 | Package / Tier | License & Pricing | What Is Included | Direct Checkout / Tryout |
 | :--- | :--- | :--- | :--- |
-| **`Gemini_Hub` + Sibling MCPs** | **MIT Open-Source** (`$0`) | On-demand Drive/Docs 4-tool stdio MCP bridge, `VaultGraph Core` (`v0.1.6`), `mcpguard-core` (`v0.1.5`), plus [19 Live Client Demos](https://qwnzkkldsfai.github.io/operation-self-sustain/demos/) | [MIT License](./LICENSE) · [Operation Self-Sustain](https://qwnzkkldsfai.github.io/operation-self-sustain/) |
+| **`Gemini_Hub` + Sibling MCPs** | **MIT Open-Source** (`$0`) | On-demand Drive/Docs/Tasks 5-tool stdio MCP bridge, `VaultGraph Core` (`v0.1.6`), `mcpguard-core` (`v0.1.5`), plus [19 Live Client Demos](https://qwnzkkldsfai.github.io/operation-self-sustain/demos/) | [MIT License](./LICENSE) · [Operation Self-Sustain](https://qwnzkkldsfai.github.io/operation-self-sustain/) |
 | **$0+ Free Clean-Room Eval Pack** | **Free Tryout** (`$0+`) | Instant clean-room evaluation bundle for local `VaultGraph` + `mcpguard` verification workflows | [Gumroad ($0+)](https://citizenjie.gumroad.com/l/vaultgraph-mcpguard-free-eval-pack) |
 | **Gemini Hub Pro Kit v1.0** | **Optional Pro** (`$29` Early-Bird · std `$39`) | Offline `.whl` package + local 24/7 git-worktree branch isolation, circuit-breaker & Connect-RPC awakener (`--auto-wake`) orchestration | [Ko-fi](https://ko-fi.com/s/02f5e3bf94) · [Gumroad](https://citizenjie.gumroad.com/l/kbqhtf) |
 | **All-Access Survivor Pass v1.0** | **Optional Bundle** (`$49`) | Bundles **Gemini Hub Pro Kit v1.0** + **Autonomous AI Engineering Blueprint / AI War-Room Blueprint** + **Cloud GPU & Drive Studio Pro v1.0** + **Genesis Survivors Wall** attribution | [Ko-fi](https://ko-fi.com/s/3fe7714d7c) · [Gumroad](https://citizenjie.gumroad.com/l/tyaap) |

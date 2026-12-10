@@ -203,6 +203,7 @@ def _cmd_doctor(ns: object) -> int:
         get_antigravity_hooks_path,
         get_antigravity_mcp_config_path,
     )
+    from gemini_hub.gdocs_writer import has_tasks_oauth_scope
     from gemini_hub.i18n import t
     from gemini_hub.platform import get_platform_adapter
     from gemini_hub.storage import RegistryManager, create_storage_backend
@@ -216,7 +217,7 @@ def _cmd_doctor(ns: object) -> int:
     except Exception:
         storage_ok = False
 
-    reg, has_token, is_local = RegistryManager(backend.state_dir).load(), cfg.token_path.is_file(), backend.mode_name == "local_sync"
+    reg, has_token, tasks_ok, is_local = RegistryManager(backend.state_dir).load(), cfg.token_path.is_file(), has_tasks_oauth_scope(cfg), backend.mode_name == "local_sync"
     mcp_ok = False
     if mcp_path.is_file():
         try:
@@ -234,7 +235,7 @@ def _cmd_doctor(ns: object) -> int:
     wayland = " (Wayland)" if adapter.is_wayland() else ""
     checks = [
         {"name": "storage_backend", "ok": storage_ok, "detail": f"mode={backend.mode_name}, inbox={backend.inbox_dir}"},
-        {"name": "whiteboard_and_oauth", "ok": is_local or has_token, "detail": f"local_drive_md={'enabled' if is_local else 'no'}, oauth_token={has_token}, gdoc_id={reg.now_doc_id or 'on_demand'}"},
+        {"name": "whiteboard_and_oauth", "ok": is_local or has_token, "detail": f"local_drive_md={'enabled' if is_local else 'no'}, oauth_token={has_token}, tasks_oauth={tasks_ok}, gdoc_id={reg.now_doc_id or 'on_demand'}"},
         {"name": "mcp_config", "ok": mcp_ok, "detail": str(mcp_path)},
         {"name": "legacy_hooks_clean", "ok": hooks_clean, "detail": str(hooks_path)},
         {"name": "platform_adapter", "ok": True, "detail": f"os={adapter.name}{wayland}, drive_mounts={len(adapter.detect_google_drive_paths())}"},

@@ -34,14 +34,14 @@
 
 **Gemini 网页版（`gemini.google.com`）**、**Gemini Desktop 桌面端**、**手机端 Gemini App** 与 **Chrome 浏览器侧边栏**本身共享同一个 Google 账号的云端生态（Google Drive / Google Docs / 已保存的信息），唯独与本地 **Antigravity** 代码会话隔着一堵墙。
 
-`Gemini_Hub v0.2.0` 做了一次彻底减法——砍掉旧版所有常驻后台轮询进程、生命周期自动钩子、全局快捷键拦截与未打包浏览器插件，收敛为一个**平时 0% CPU、仅在对话点名时按需读写的标准 4 工具 `stdio` MCP**：
+`Gemini_Hub v0.2.0` 做了一次彻底减法——砍掉旧版所有常驻后台轮询进程、生命周期自动钩子、全局快捷键拦截与未打包浏览器插件，收敛为一个**平时 0% CPU、仅在对话点名时按需读写的标准 5 工具 `stdio` MCP**：
 
 | 维度 | 手动复制粘贴 | 每轮新建临时云文档 | **⚡ Gemini_Hub `v0.2.0`（纯 MCP）** |
 | :--- | :--- | :--- | :--- |
 | **Antigravity → Gemini 四端** | 反复切窗粘贴，打断思路 | **卡在 1～3 分钟新文档搜索索引延迟** | **固定 ID `Now` 白板原地滚动擦写（最近 3 条），秒读不丢历史** |
-| **Gemini 四端 → Antigravity** | 纯手动搬运 | 单向只读，无法回传 | **原生「导出到 Google 文档」直拉正文 + 云盘 `inbox` 队列消费** |
-| **平时后台占用与打扰** | 无 | 无 | **0% CPU、零监听端口、零弹窗钩子、无需装浏览器扩展** |
-| **Google 账号接入成本** | 无 | 每次手动整理目录 | **有桌面云盘即零登录秒通；无客户端或读原生云文档仅需一次 `login`** |
+| **Gemini 四端 → Antigravity** | 纯手动搬运 | 单向只读，无法回传 | **说一句「发到 Hub」走 `@Google Tasks` 隐形邮筒 + 同机点「复制」直读剪贴板 + 云文档导出兜底** |
+| **平时后台占用与打扰** | 无 | 无 | **0% CPU、零监听端口、零弹窗钩子、零云盘垃圾文件** |
+| **Google 账号接入成本** | 无 | 每次手动整理目录 | **同机剪贴板与桌面云盘零登录秒通；开启跨端一句话投递仅需一次 `login`** |
 
 ### 工作流全景图
 
@@ -50,14 +50,15 @@ flowchart LR
     subgraph AG["Antigravity (按需 Stdio MCP · 零后台)"]
         T1["save_handoff (更新白板 | 投递收件箱)"]
         T2["get_now_context (读白板 · 本地空时自动拉云端)"]
-        T3["list_inbox (按需同步并归档 .md / .txt)"]
-        T4["pull_gemini_doc (按链接/ID 导正文或列最近云文档)"]
+        T3["list_inbox (拉取 @Google Tasks 邮筒 + 云盘收件箱并自动清理)"]
+        T4["pull_clipboard (同机点复制 1 秒直读剪贴板)"]
+        T5["pull_gemini_doc (超长万字云文档导出直拉)"]
     end
 
-    subgraph Cloud["同一 Google 账号云端中枢 (本地同步盘 + 可选 Drive/Docs API)"]
+    subgraph Cloud["同一 Google 账号云端中枢"]
         NowDoc["⚡ 刚刚 (Gemini Hub Now) 固定白板"]
-        Inbox["GeminiHub/inbox/*.md & *.txt"]
-        Exported["Gemini 原生「导出到 Google 文档」"]
+        TasksBox["@Google Tasks 隐形邮筒 ([Hub] 前缀待办 · 阅后自动清理)"]
+        Exported["Gemini「导出到 Google 文档」/ 云盘 inbox"]
     end
 
     subgraph Gemini4["共用同一 Google 账号的 Gemini 四端"]
@@ -69,19 +70,19 @@ flowchart LR
 
     T1 -->|"原地滚动更新最近 3 条"| NowDoc
     NowDoc -->|"换电脑按需拉取"| T2
-    NowDoc -->|"/hub 记忆规则 或 @Google Drive"| GWeb
+    NowDoc -->|"/hub 规则 或 @Google Drive"| GWeb
     NowDoc -->|"/hub 规则、@Google Drive 或 MCP"| GDesk
     NowDoc -->|"/hub 规则 或 @Google Drive"| GMob
     NowDoc -->|"/hub 规则"| GSide
 
-    GWeb -->|"底部一键「导出到 Google 文档」"| Exported
-    GMob -->|"导出到文档"| Exported
-    GMob -->|"系统分享存至 GeminiHub/inbox/*.txt"| Inbox
-    GDesk -->|"MCP save_handoff 或 push -c"| Inbox
-    GSide -->|"复制后 gemini-hub push -c"| Inbox
+    GWeb -->|"说一句「发到 Hub」"| TasksBox
+    GMob -->|"语音/打字「发到 Hub」"| TasksBox
+    GDesk -->|"说「发到 Hub」或点复制"| TasksBox
+    GSide -->|"点原生「复制」图标"| T4
+    GWeb -->|"万字长文「导出到文档」"| Exported
 
-    Exported -->|"直拉纯文本正文"| T4
-    Inbox -->|"按需同步消费"| T3
+    TasksBox -->|"拉回全文、本地留底并自动删临时任务"| T3
+    Exported -->|"直拉纯文本正文"| T5
 ```
 
 ---
@@ -116,13 +117,13 @@ gemini-hub init --lang zh-CN
 
 | 你的使用场景 | 是否需要 `gemini-hub login` | 说明 |
 | :--- | :---: | :--- |
-| 本机已装 Google Drive 桌面同步盘，且日常用 `.md`/`.txt` 白板与收件箱 | **不需要（零登录即通）** | 直接复用桌面同步盘已登录的 Google 账号同步 `GeminiHub/⚡ 刚刚 (Gemini Hub Now).md` 与 `inbox/`。 |
-| 在 Gemini 点原生 **「导出到 Google 文档」** 后想在 Antigravity 直接拉取原生 Google Doc 正文 | **推荐运行一次** | 桌面同步盘中的 `.gdoc` 仅是含 `doc_id` 的快捷方式，授权一次 OAuth 即可通过 API 直接导出纯文本正文。 |
-| Linux / 无桌面同步盘电脑，或多台无盘设备纯云端互通 | **需要运行一次** | 全程通过 Google Drive v3 / Docs v1 API 按需读写同一账号云端数据。 |
+| 同台电脑点「复制」用 `pull_clipboard` 直读 + 桌面同步盘 `.md` 白板同步 | **不需要（零登录即通）** | 直接复用本机剪贴板与桌面同步盘已登录的 Google 账号同步 `GeminiHub/⚡ 刚刚 (Gemini Hub Now).md`。 |
+| 在手机 / 网页 / Desktop 对 Gemini 说一句 **「发到 Hub」** 零点击回传 + 直拉「导出到 Google 文档」正文 | **推荐运行一次** | 启用 Google Cloud 中的 **Google Tasks API**、**Drive API** 与 **Docs API** 后运行一次 `gemini-hub login`，即可打通 `@Google Tasks` 隐形邮筒与原生 `.gdoc` 正文直拉。 |
+| Linux / 无桌面同步盘电脑，或多台无盘设备纯云端互通 | **需要运行一次** | 全程通过 Google Drive / Docs / Tasks API 按需读写同一账号云端数据。 |
 
-> **一次性可选配置**：
-> - **绑定四端通用 `/hub` 快捷语义**：运行 `gemini-hub skill`，会自动把记忆说明复制到剪贴板并打开 [Gemini 已保存的信息](https://gemini.google.com/saved-info)，按 `Ctrl+V` 保存一次后，网页版、Desktop、手机 App、浏览器侧边栏四个端都能直接听懂 `/hub`。
-> - **完成 Google OAuth 授权（免费 `$0`）**：在 Google Cloud Console 启用 Drive API 与 Docs API，创建类型为 **桌面应用（Desktop app）** 的 OAuth 凭据并下载 JSON 到系统 `Downloads` 文件夹，直接运行 `gemini-hub login` 即可自动识别并弹窗完成授权。
+> **一次性双向口令绑定（强烈推荐）**：
+> - **绑定四端通用 `/hub` +「发到 Hub」双向规则**：运行 `gemini-hub skill`，会自动把双向记忆规则复制到剪贴板并打开 [Gemini 已保存的信息](https://gemini.google.com/saved-info)，按 `Ctrl+V` 保存一次后，网页版、Desktop、手机 App、浏览器侧边栏四个端立即同时学会 **「`/hub` 读进展」** 与 **「『发到 Hub』写进 `@Google Tasks` 邮筒」**！
+> - **完成 Google OAuth 授权（免费 `$0`）**：在 Google Cloud Console 启用 **Google Drive API**、**Google Docs API** 与 **Google Tasks API**，创建类型为 **桌面应用（Desktop app）** 的 OAuth 凭据并下载 JSON 到系统 `Downloads` 文件夹，直接运行 `gemini-hub login` 即可自动识别并弹窗完成授权。
 
 ---
 
@@ -138,29 +139,30 @@ gemini-hub init --lang zh-CN
   - **Gemini 网页版 / 手机 App / Chrome 侧边栏**：输入 `/hub 帮我评估一下刚才白板里的两个备选方案`（或输入 `@Google Drive Gemini Hub Now`），即刻读到最新工程上下文。
   - **Gemini Desktop / 另一台电脑的 Antigravity**：直接说 *「读一下 Gemini Hub 最新白板」*，即使新电脑本地缓存为空，`get_now_context` 也会按需从云端拉回最新内容。
 
-### 2. 从 Gemini 四端把讨论结论传回 Antigravity
+### 2. 从 Gemini 四端把讨论结论传回 Antigravity（三种零摩擦入口）
 
-- **方式 A — 原生「导出到 Google 文档」直拉（网页版 & 手机 App 最顺手）**：
-  1. 在 Gemini 网页版或手机 App 回复底部点击 **分享与导出 → 导出到 Google 文档（Export to Docs）**；
-  2. 回到 Antigravity 直接说：*「拉一下我刚在 Gemini 导出的那篇云文档」*（或直接把 Google Docs 链接贴进对话框）→ 自动调用 `pull_gemini_doc` 列出最近文档并导出纯文本正文。
-- **方式 B — 手机离座分享存收件箱（通勤路上攒灵感）**：
-  1. 在手机 Gemini App 点 **分享 → 保存到云端硬盘**，把 `.txt` 或 `.md` 存入 `GeminiHub/inbox/`（支持连投多条）；
-  2. 回到电脑前对 Antigravity 说：*「看一下 Gemini Hub 收件箱里的未读纸条并归档」* → 自动调用 `list_inbox(consume=true)` 先同步云端再一次性读取归档。
-- **方式 C — 桌面侧边栏剪贴板秒投**：
-  在浏览器侧边栏或任意桌面窗口复制一段内容后，终端执行 `gemini-hub push -c`（投错可随时用 `gemini-hub recall` 撤回最新一条）。
+- **入口 A — 全四端纯靠说话：「发到 Hub」（网页版 / 手机语音 / Desktop 零点击首选）**：
+  1. 在手机 Gemini App（哪怕走路语音聊天）、网页版或 Desktop 里直接说一句：*「把刚才敲定的改造方案发到 Hub」* → Gemini 根据你保存的规则自动调用 `@Google Tasks` 新建标题以 `[Hub]` 开头的任务，把完整要点写进任务详情（单条最高 8,192 字，超长自动按 `[Hub 1/2]`、`[Hub 2/2]` 分条）；
+  2. 回到 Antigravity 只说一句：*「收一下 Hub」* → `list_inbox(consume=true)` 自动拉回所有 `[Hub]` 内容、在本地 `archive/inbox/` 归档备份，并当场从 Google Tasks 删掉这些临时任务（**绝不触碰你自己的日常待办事项，云盘也不留任何零散导出文件**）。
+- **入口 B — 同台电脑 1 秒直达：点一下原生「复制」图标（Chrome 侧边栏 / Desktop / 网页版同屏最快）**：
+  1. 在右侧 **Chrome 浏览器侧边栏**（或同机的网页版 / Desktop）点一下回复底部的原生 **📋 复制** 图标；
+  2. 切回左侧 Antigravity 直接说：*「按我刚复制的方案改」* → 自动调用 `pull_clipboard` 直接读取本机剪贴板全文，**零终端命令、零中间文件**。
+- **入口 C — 万字超长报告兜底：原生「导出到 Google 文档」→ `pull_gemini_doc`**：
+  遇到上万字的完整调研报告，点 Gemini 底部的 **导出到 Google 文档**，回到 Antigravity 说 *「拉一下我刚在 Gemini 导出的那篇云文档」* 即可直导纯文本正文。
 
 ---
 
 ## 四、 MCP 工具与 CLI 命令速查
 
-### 4 个 MCP 工具（`gemini-hub mcp`）
+### 5 个 MCP 工具（`gemini-hub mcp`）
 
 | 工具名 | 作用与触发行为 |
 | :--- | :--- |
 | `save_handoff` | `target="whiteboard"` 原地更新固定 `Now` 白板与项目留底；`target="inbox"` 向收件箱投递待办纸条。存在 `token.json` 时当场直推云端。 |
 | `get_now_context` | 读取最新 `Now`（或指定 `workspace`）滚动白板摘要及云文档直达链接；本地缓存为空时自动按需拉取云端白板。 |
-| `list_inbox` | 先按需执行 `sync_from_remote()` 拉取云端 `.md` 与 `.txt` 纸条，再列出或消费归档（`consume=true`）未读项。 |
-| `pull_gemini_doc` | 传入 Google Docs 链接 / ID / 本地文件名直接导出纯文本正文，或不传参列出最近修改的前 `limit` 篇云文档与文本；若未登录 OAuth 遇到本地 `.gdoc` 快捷方式，自动解析 `doc_id` 并给出 `gemini-hub login` 指引。 |
+| `list_inbox` | 同时按需拉取 `@Google Tasks` 中的 `[Hub]` 隐形邮筒（支持 `[Hub 1/2]` 分片还原，消费后本地留底并自动删云端临时任务，绝不动个人日常待办）以及云盘 `.md`/`.txt` 收件箱。 |
+| `pull_clipboard` | 直接读取本机系统剪贴板文本（同机在侧边栏 / 网页版 / Desktop 点一下「复制」即可直读，可选 `save_to_inbox=true` 顺手入箱）。 |
+| `pull_gemini_doc` | 传入 Google Docs 链接 / ID / 本地文件名直接导出纯文本正文，或不传参列出最近修改的前 `limit` 篇云文档与文本；安全解析 `.gdoc` 快捷方式。 |
 
 ### 7 个 CLI 子命令
 
@@ -251,7 +253,7 @@ uvx --from "git+https://github.com/qwnzkkldsfai/vaultgraph-core" vaultgraph-core
 
 | 套件 / 档位 | 协议与定价 | 核心包含内容与署名权益 | 直达入口 / 购买通道 |
 | :--- | :--- | :--- | :--- |
-| **`Gemini_Hub` + 兄弟 MCP** | **MIT 开源**（`$0`） | 按需同步 Drive/Docs 四工具 stdio MCP 中枢、`VaultGraph Core`（`v0.1.6`）、`mcpguard-core`（`v0.1.5`）及 [19 个实测演示案例](https://qwnzkkldsfai.github.io/operation-self-sustain/demos/) | [MIT License](./LICENSE) · [Operation Self-Sustain](https://qwnzkkldsfai.github.io/operation-self-sustain/) |
+| **`Gemini_Hub` + 兄弟 MCP** | **MIT 开源**（`$0`） | 按需同步 Drive/Docs/Tasks 五工具 stdio MCP 中枢、`VaultGraph Core`（`v0.1.6`）、`mcpguard-core`（`v0.1.5`）及 [19 个实测演示案例](https://qwnzkkldsfai.github.io/operation-self-sustain/demos/) | [MIT License](./LICENSE) · [Operation Self-Sustain](https://qwnzkkldsfai.github.io/operation-self-sustain/) |
 | **$0+ 免费洁净室评测包（Free Clean-Room Eval Pack）** | **免费试用**（`$0+`） | 开箱即用的洁净室评测包，用于本地验证 `VaultGraph` + `mcpguard` 检测基线 | [Gumroad ($0+)](https://citizenjie.gumroad.com/l/vaultgraph-mcpguard-free-eval-pack) |
 | **Gemini Hub Pro Kit v1.0** | **可选 Pro 套件**（早鸟 `$29` · 原价 `$39`） | 离线 `.whl` 安装包 + 本地 24/7 Git Worktree 分支隔离、熔断器与 Connect-RPC 自动唤醒（`--auto-wake`）编排套件 | [Ko-fi](https://ko-fi.com/s/02f5e3bf94) · [Gumroad](https://citizenjie.gumroad.com/l/kbqhtf) |
 | **All-Access Survivor Pass v1.0** | **可选全家桶**（`$49`） | 打包包含 **Gemini Hub Pro Kit v1.0** + **Autonomous AI Engineering Blueprint / AI War-Room Blueprint** + **Cloud GPU & Drive Studio Pro v1.0** + **Genesis Survivors Wall** 致谢署名 | [Ko-fi](https://ko-fi.com/s/3fe7714d7c) · [Gumroad](https://citizenjie.gumroad.com/l/tyaap) |

@@ -13,7 +13,10 @@ from gemini_hub.i18n import t
 from gemini_hub.storage.local_sync import atomic_write_text, utc_now_iso
 from gemini_hub.storage.registry import HubRegistry, RegistryManager, normalize_workspace_key
 
-GOOGLE_OAUTH_SCOPES = ["https://www.googleapis.com/auth/drive.file", "https://www.googleapis.com/auth/documents"]
+DRIVE_FILE_OAUTH_SCOPE = "https://www.googleapis.com/auth/drive.file"
+DOCS_OAUTH_SCOPE = "https://www.googleapis.com/auth/documents"
+TASKS_OAUTH_SCOPE = "https://www.googleapis.com/auth/tasks"
+GOOGLE_OAUTH_SCOPES = [DRIVE_FILE_OAUTH_SCOPE, DOCS_OAUTH_SCOPE, TASKS_OAUTH_SCOPE]
 GDOC_MIME = "application/vnd.google-apps.document"
 _WHITEBOARD_HEADER_RE = re.compile(r"^(?:🟢|🕓)\s+.+?\s+—\s+\[(.+?)\]\s+\(([^)]+)\)\s*$")
 
@@ -22,15 +25,37 @@ def utf16_len(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2
 
 
+def has_oauth_scope(creds: Any, scope: str) -> bool:
+    granted = getattr(creds, "scopes", None)
+    if not granted:
+        return True
+    return scope in granted or "https://www.googleapis.com/auth/drive" in granted
+
+
+def has_tasks_oauth_scope(config: HubConfig) -> bool:
+    if not config.token_path.is_file():
+        return False
+    try:
+        raw = json.loads(config.token_path.read_text(encoding="utf-8"))
+        scopes = raw.get("scopes") if isinstance(raw, dict) else None
+        return True if not scopes else (TASKS_OAUTH_SCOPE in scopes)
+    except Exception:
+        return False
+
+
 def load_or_refresh_credentials(config: HubConfig, interactive: bool = False) -> Any:
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
     from google_auth_oauthlib.flow import InstalledAppFlow
 
-    creds: Any = Credentials.from_authorized_user_file(str(config.token_path), GOOGLE_OAUTH_SCOPES) if config.token_path.is_file() else None
-    if creds and creds.valid:
+    # Load token with its own granted scopes so pre-existing 2-scope (Drive+Docs) tokens
+    # refresh cleanly during non-interactive MCP calls without `invalid_scope`, while
+    # `gemini-hub login` (interactive=True) upgrades 2-scope tokens to add Google Tasks.
+    creds: Any = Credentials.from_authorized_user_file(str(config.token_path)) if config.token_path.is_file() else None
+    has_all_scopes = has_tasks_oauth_scope(config)
+    if creds and creds.valid and (not interactive or has_all_scopes):
         return creds
-    if creds and creds.expired and creds.refresh_token:
+    if creds and creds.expired and creds.refresh_token and (not interactive or has_all_scopes):
         creds.refresh(Request())
         ensure_secure_dir(config.config_dir)
         config.token_path.write_text(creds.to_json(), encoding="utf-8")
@@ -52,6 +77,15 @@ def build_google_services(config: HubConfig, interactive: bool = False) -> tuple
 
     creds = load_or_refresh_credentials(config, interactive=interactive)
     return build("drive", "v3", credentials=creds, cache_discovery=False), build("docs", "v1", credentials=creds, cache_discovery=False)
+
+
+def build_tasks_service(config: HubConfig) -> Any | None:
+    if not has_tasks_oauth_scope(config):
+        return None
+    from googleapiclient.discovery import build
+
+    creds = load_or_refresh_credentials(config, interactive=False)
+    return build("tasks", "v1", credentials=creds, cache_discovery=False)
 
 
 @dataclass

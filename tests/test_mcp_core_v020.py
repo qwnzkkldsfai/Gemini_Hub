@@ -345,7 +345,13 @@ def test_subprocess_4_tools_roundtrip_cjk_emoji_and_gdoc_shortcut(tmp_path: Path
     )
     assert len(pc1_resps) == 4
     listed_tools = {t["name"] for t in pc1_resps[1]["result"]["tools"]}
-    assert listed_tools == {"save_handoff", "get_now_context", "list_inbox", "pull_gemini_doc"}
+    assert listed_tools == {
+        "save_handoff",
+        "get_now_context",
+        "list_inbox",
+        "pull_gemini_doc",
+        "pull_clipboard",
+    }
     assert pc1_resps[2]["result"]["isError"] is False
     assert pc1_resps[3]["result"]["isError"] is False
 
@@ -631,4 +637,237 @@ def test_whiteboard_render_and_parse_roundtrip_en_and_zh() -> None:
         assert parsed[0].modified_files == ["src/gemini_hub/mcp_server.py"]
         assert parsed[0].summary_points == ["Implemented 4 MCP tools", "Removed background processes"]
         assert parsed[0].focus_points == ["Verify real Google account sync"]
+
+
+class SharedMockTasksService:
+    """In-memory Google Tasks v1 service verifying `[Hub]` mailbox isolation and auto-cleanup."""
+
+    def __init__(self) -> None:
+        self.lists: dict[str, dict[str, Any]] = {
+            "default_list": {"id": "default_list", "title": "我的任务"},
+            "hub_list": {"id": "hub_list", "title": "Gemini Hub"},
+        }
+        self.tasks_by_list: dict[str, dict[str, dict[str, Any]]] = {
+            "default_list": {},
+            "hub_list": {},
+        }
+        self._seq = 0
+
+    def add_task(
+        self,
+        list_id: str,
+        title: str,
+        notes: str = "",
+        updated: str = "2026-12-10T12:30:00Z",
+        status: str = "needsAction",
+    ) -> str:
+        self._seq += 1
+        tid = f"task_{self._seq:03d}"
+        self.tasks_by_list.setdefault(list_id, {})[tid] = {
+            "id": tid,
+            "title": title,
+            "notes": notes,
+            "updated": updated,
+            "status": status,
+        }
+        return tid
+
+    def tasklists(self) -> Any:
+        outer = self
+
+        class _TL:
+            def list(self, **kwargs: Any) -> _MockExec:
+                return _MockExec({"items": list(outer.lists.values())})
+
+        return _TL()
+
+    def tasks(self) -> Any:
+        outer = self
+
+        class _T:
+            def list(self, tasklist: str, showCompleted: bool = False, **kwargs: Any) -> _MockExec:
+                items = [
+                    dict(t)
+                    for t in outer.tasks_by_list.get(tasklist, {}).values()
+                    if showCompleted or t.get("status") != "completed"
+                ]
+                return _MockExec({"items": items})
+
+            def delete(self, tasklist: str, task: str) -> _MockExec:
+                outer.tasks_by_list.get(tasklist, {}).pop(task, None)
+                return _MockExec({})
+
+            def patch(self, tasklist: str, task: str, body: dict[str, Any]) -> _MockExec:
+                if task in outer.tasks_by_list.get(tasklist, {}):
+                    outer.tasks_by_list[tasklist][task].update(body)
+                return _MockExec(outer.tasks_by_list.get(tasklist, {}).get(task, {}))
+
+        return _T()
+
+
+def test_google_tasks_mailbox_isolates_personal_todos_and_reassembles_multipart(
+    isolated_hub_env: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hub_dir = isolated_hub_env["hub_dir"]
+    cfg = HubConfig(language="zh-CN", storage_mode="local_sync", hub_dir=str(hub_dir))
+    cfg.save()
+    cfg.token_path.write_text(
+        json.dumps(
+            {
+                "token": "fake",
+                "scopes": [
+                    "https://www.googleapis.com/auth/drive.file",
+                    "https://www.googleapis.com/auth/documents",
+                    "https://www.googleapis.com/auth/tasks",
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    mock_tasks = SharedMockTasksService()
+    # 1. Personal to-do tasks MUST NEVER be returned or deleted
+    personal_id = mock_tasks.add_task("default_list", "买牛奶和鸡蛋", "下班顺路去超市", "2026-12-10T09:00:00Z")
+    # 2. Targeted to another workspace -> must stay untouched when filtering for Gemini_Hub
+    other_ws_id = mock_tasks.add_task(
+        "default_list",
+        "[Hub] [OtherProject] 另一个仓库的改造项",
+        "不要被 Gemini_Hub 消费",
+        "2026-12-10T10:00:00Z",
+    )
+    # 3. Multi-part [Hub 2/2] created slightly out-of-order in same minute as [Hub 1/2]
+    part2_id = mock_tasks.add_task(
+        "default_list",
+        "[Hub 2/2] 跨四端回传方案",
+        "下半部分：消费后自动删掉云端任务并本地归档。",
+        "2026-12-10T11:15:09Z",
+    )
+    part1_id = mock_tasks.add_task(
+        "default_list",
+        "[Hub 1/2] 跨四端回传方案",
+        "上半部分：语音对手机说『发到 Hub』写入 @Google Tasks。",
+        "2026-12-10T11:15:10Z",
+    )
+    # 4. Unprefixed task inside dedicated "Gemini Hub" task list
+    ded_id = mock_tasks.add_task(
+        "hub_list",
+        "侧边栏补充想法 ⚡",
+        "专用 Gemini Hub 列表里的任务无需前缀也能识别",
+        "2026-12-10T11:20:00Z",
+    )
+
+    monkeypatch.setattr("gemini_hub.mcp_server.build_google_services", lambda c, interactive=False: (None, None))
+    monkeypatch.setattr("gemini_hub.mcp_server.build_tasks_service", lambda c: mock_tasks)
+
+    mcp = GeminiHubMCPHandler(config=cfg)
+
+    # Peek (consume=False) returns 3 matching tasks in exact 1/2 -> 2/2 -> dedicated order without deleting
+    peek = mcp.call_tool("list_inbox", {"consume": False, "workspace": "Gemini_Hub"})
+    assert peek["count"] == 3
+    assert peek["tasks_oauth"] is True
+    assert "上半部分" in peek["notes"][0]["content"]
+    assert "(1/2)" in peek["notes"][0]["content"]
+    assert "下半部分" in peek["notes"][1]["content"]
+    assert "(2/2)" in peek["notes"][1]["content"]
+    assert "专用 Gemini Hub 列表" in peek["notes"][2]["content"]
+    assert part1_id in mock_tasks.tasks_by_list["default_list"]
+
+    # Consume (consume=True) archives locally to archive/inbox/gtask_*.md and deletes ONLY matched Hub tasks
+    consumed = mcp.call_tool("list_inbox", {"consume": True, "workspace": "Gemini_Hub"})
+    assert consumed["count"] == 3
+    assert part1_id not in mock_tasks.tasks_by_list["default_list"]
+    assert part2_id not in mock_tasks.tasks_by_list["default_list"]
+    assert ded_id not in mock_tasks.tasks_by_list["hub_list"]
+
+    # Personal task & other-workspace task remain 100% untouched!
+    assert personal_id in mock_tasks.tasks_by_list["default_list"]
+    assert other_ws_id in mock_tasks.tasks_by_list["default_list"]
+    archived_files = list((hub_dir / "archive" / "inbox").glob("gtask_*.md"))
+    assert len(archived_files) == 3
+
+
+def test_legacy_2_scope_token_degrades_gracefully_and_interactive_login_upgrades_scopes(
+    isolated_hub_env: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gemini_hub.gdocs_writer import (
+        GOOGLE_OAUTH_SCOPES,
+        TASKS_OAUTH_SCOPE,
+        has_tasks_oauth_scope,
+    )
+
+    assert TASKS_OAUTH_SCOPE in GOOGLE_OAUTH_SCOPES
+    cfg = HubConfig(language="zh-CN", storage_mode="local_sync", hub_dir=str(isolated_hub_env["hub_dir"]))
+    cfg.save()
+    cfg.token_path.write_text(
+        json.dumps(
+            {
+                "token": "legacy_2_scope",
+                "scopes": [
+                    "https://www.googleapis.com/auth/drive.file",
+                    "https://www.googleapis.com/auth/documents",
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert has_tasks_oauth_scope(cfg) is False
+
+    monkeypatch.setattr("gemini_hub.mcp_server.build_google_services", lambda c, interactive=False: (None, None))
+    mcp = GeminiHubMCPHandler(config=cfg)
+    inbox_res = mcp.call_tool("list_inbox", {"consume": False})
+    assert inbox_res["tasks_oauth"] is False
+    assert "gemini-hub login" in inbox_res["hint"]
+
+
+def test_pull_clipboard_direct_read_truncation_and_optional_inbox_save(
+    isolated_hub_env: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cfg = HubConfig(language="zh-CN", storage_mode="local_sync", hub_dir=str(isolated_hub_env["hub_dir"]))
+    cfg.save()
+    mcp = GeminiHubMCPHandler(config=cfg)
+
+    # 1. Empty clipboard
+    monkeypatch.setattr("gemini_hub.mcp_server.get_platform_adapter", lambda: type("A", (), {"get_clipboard_text": lambda self: "   "})())
+    empty_res = mcp.call_tool("pull_clipboard", {})
+    assert empty_res == {"empty": True, "chars": 0, "truncated": False, "content": "", "saved_note_id": None}
+
+    # 2. Chrome Sidebar copied text + optional save_to_inbox
+    sidebar_reply = "这是刚在 Chrome 侧边栏点『复制』拿到的重构方案 ⚡\n1. 零终端命令\n2. 秒进 Antigravity"
+    monkeypatch.setattr(
+        "gemini_hub.mcp_server.get_platform_adapter",
+        lambda: type("A", (), {"get_clipboard_text": lambda self: sidebar_reply})(),
+    )
+    clip_res = mcp.call_tool("pull_clipboard", {"save_to_inbox": True, "workspace": "Gemini_Hub"})
+    assert clip_res["empty"] is False
+    assert clip_res["truncated"] is False
+    assert clip_res["content"] == sidebar_reply
+    assert clip_res["saved_note_id"] is not None
+
+    inbox_after = mcp.call_tool("list_inbox", {"consume": True, "workspace": "Gemini_Hub"})
+    assert inbox_after["count"] == 1
+    assert "Chrome 侧边栏" in inbox_after["notes"][0]["content"]
+
+    # 3. Oversized clipboard truncation guard
+    huge_text = "X" * 250
+    monkeypatch.setattr(
+        "gemini_hub.mcp_server.get_platform_adapter",
+        lambda: type("A", (), {"get_clipboard_text": lambda self: huge_text})(),
+    )
+    trunc_res = mcp.call_tool("pull_clipboard", {"max_chars": 120})
+    assert trunc_res["truncated"] is True
+    assert trunc_res["chars"] == 250
+    assert len(trunc_res["content"]) == 120
+
+
+def test_bidirectional_saved_info_rule_mentions_google_tasks_and_hub_prefix() -> None:
+    from gemini_hub.i18n import t
+
+    for lang in ("zh-CN", "en"):
+        rule = t("saved_info_hub_rule", lang=lang, title=t("now_doc_title", lang=lang))
+        assert "@Google Tasks" in rule
+        assert "[Hub]" in rule
+
 

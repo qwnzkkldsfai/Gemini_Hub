@@ -15,17 +15,30 @@ from gemini_hub.gdocs_writer import (
     GDocsWhiteboardWriter,
     HandoffEntry,
     build_google_services,
+    build_tasks_service,
     extract_google_doc_plain_text,
     format_handoff_entry_markdown,
+    has_tasks_oauth_scope,
 )
+from gemini_hub.platform import get_platform_adapter
 from gemini_hub.storage import PureAPIBackend, RegistryManager, create_storage_backend
 from gemini_hub.storage.drive_api_sync import FOLDER_MIME
-from gemini_hub.storage.local_sync import utc_now_iso
+from gemini_hub.storage.local_sync import (
+    InboxNote,
+    atomic_write_text,
+    serialize_inbox_note,
+    utc_now_iso,
+)
 from gemini_hub.storage.registry import format_google_doc_url, normalize_workspace_key
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 _GOOGLE_URL_ID_RE = re.compile(r"/(?:document|file)/+(?:u/\d+/+)?d/([A-Za-z0-9_-]+)")
 _GOOGLE_QUERY_ID_RE = re.compile(r"[?&]id=([A-Za-z0-9_-]+)")
+_HUB_TASK_TITLE_RE = re.compile(
+    r"^\s*(?:⚡\s*)?\[\s*(?:gemini\s*[-_]?\s*)?hub(?:\s+(\d+)\s*/\s*(\d+))?\s*\]\s*(.*)$",
+    re.IGNORECASE,
+)
+_TASK_WS_PREFIX_RE = re.compile(r"^\[([^\[\]]+)\]\s*(.*)$")
 _LOCAL_DOC_SUFFIXES = (".md", ".txt", ".gdoc")
 
 def _tool_spec(name: str, description: str, properties: dict[str, Any], required: list[str] | None = None) -> dict[str, Any]:
@@ -55,9 +68,9 @@ MCP_TOOLS_SPEC: list[dict[str, Any]] = [
     ),
     _tool_spec(
         "list_inbox",
-        "Sync on-demand from Drive and list unread `.md`/`.txt` inbox notes (optionally consuming them).",
+        "Sync on-demand from Google Tasks (`[Hub]` notes created by voice/chat across Gemini Web/Desktop/Mobile/Sidebar) and Drive `.md`/`.txt` inbox, optionally consuming and auto-cleaning them.",
         {
-            "consume": {"type": "boolean", "default": False, "description": "Archive notes after reading."},
+            "consume": {"type": "boolean", "default": False, "description": "Archive notes and delete consumed `[Hub]` Google Tasks after reading."},
             "workspace": {"type": "string", "description": "Optional workspace path/name filter."},
         },
     ),
@@ -68,6 +81,15 @@ MCP_TOOLS_SPEC: list[dict[str, Any]] = [
             "doc_url_or_id": {"type": "string", "description": "Optional URL, doc ID, or filename/path."},
             "query": {"type": "string", "description": "Optional keyword filter when listing."},
             "limit": {"type": "integer", "default": 10, "description": "Max items to list (1-50)."},
+        },
+    ),
+    _tool_spec(
+        "pull_clipboard",
+        "Read text directly from the local system clipboard (1-click copy from Chrome Sidebar, Gemini Desktop, or Gemini Web on the same PC—no terminal needed), optionally saving it to inbox.",
+        {
+            "max_chars": {"type": "integer", "default": 100000, "description": "Safety character cap (100-500000)."},
+            "save_to_inbox": {"type": "boolean", "default": False, "description": "Also queue clipboard content into Gemini Hub inbox."},
+            "workspace": {"type": "string", "description": "Optional workspace hint when `save_to_inbox` is true."},
         },
     ),
 ]
@@ -200,6 +222,102 @@ def _pull_remote_doc_by_id(file_id: str, *, drive_svc: Any, docs_svc: Any, fallb
     return None
 
 
+def _sync_google_tasks_inbox(
+    tasks_svc: Any,
+    backend: Any,
+    *,
+    consume: bool,
+    workspace_paths: list[str] | None,
+) -> list[InboxNote]:
+    if tasks_svc is None:
+        return []
+    try:
+        tlists = tasks_svc.tasklists().list(maxResults=20).execute().get("items", [])
+    except Exception:
+        return []
+
+    staged: list[tuple[int, str, str, str, InboxNote]] = []
+    for tl in tlists:
+        if not isinstance(tl, dict) or not tl.get("id"):
+            continue
+        tl_id = str(tl["id"])
+        tl_norm = re.sub(r"[-_\s]+", " ", str(tl.get("title") or "").strip().lower())
+        is_dedicated_hub_list = tl_norm in ("gemini hub", "geminihub")
+        try:
+            raw_tasks = (
+                tasks_svc.tasks()
+                .list(tasklist=tl_id, showCompleted=False, showHidden=False, maxResults=100)
+                .execute()
+                .get("items", [])
+            )
+        except Exception:
+            continue
+
+        for task in raw_tasks:
+            if not isinstance(task, dict) or not task.get("id"):
+                continue
+            if task.get("deleted") or str(task.get("status") or "") == "completed":
+                continue
+            raw_title = str(task.get("title") or "").strip()
+            raw_notes = str(task.get("notes") or "").strip()
+            m = _HUB_TASK_TITLE_RE.match(raw_title)
+            if not is_dedicated_hub_list and m is None:
+                continue
+
+            part_num = int(m.group(1)) if (m and m.group(1)) else 0
+            part_total = int(m.group(2)) if (m and m.group(2)) else 0
+            clean_title = m.group(3).strip() if m else raw_title
+            ws_hint = ""
+            ws_m = _TASK_WS_PREFIX_RE.match(clean_title)
+            if ws_m:
+                ws_hint, clean_title = ws_m.group(1).strip(), ws_m.group(2).strip()
+
+            part_tag = f" ({part_num}/{part_total})" if (part_num and part_total) else ""
+            if clean_title and raw_notes:
+                body = f"### {clean_title}{part_tag}\n\n{raw_notes}"
+            elif raw_notes:
+                body = f"### Gemini Hub Note{part_tag}\n\n{raw_notes}" if part_tag else raw_notes
+            else:
+                body = f"{clean_title}{part_tag}".strip()
+            if not body:
+                continue
+
+            task_id = str(task["id"])
+            updated_at = str(task.get("updated") or utc_now_iso())
+            note = InboxNote(
+                note_id=f"gtask_{task_id}",
+                created_at=updated_at,
+                source_device="google-tasks",
+                source_surface="google_tasks",
+                source_url=str(task.get("webViewLink") or ""),
+                workspace_hint=ws_hint,
+                content=body,
+            )
+            if note.matches_workspaces(workspace_paths):
+                staged.append((part_num, updated_at, tl_id, task_id, note))
+
+    staged.sort(key=lambda item: (item[1][:16], item[0], item[1]))
+    results: list[InboxNote] = []
+    for _, _, tl_id, task_id, note in staged:
+        if consume:
+            try:
+                backend.archive_inbox_dir.mkdir(parents=True, exist_ok=True)
+                safe_tid = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in task_id)[:32]
+                arch_path = backend.archive_inbox_dir / f"gtask_{safe_tid}.md"
+                atomic_write_text(arch_path, serialize_inbox_note(note))
+            except Exception:
+                pass
+            try:
+                tasks_svc.tasks().delete(tasklist=tl_id, task=task_id).execute()
+            except Exception:
+                try:
+                    tasks_svc.tasks().patch(tasklist=tl_id, task=task_id, body={"status": "completed"}).execute()
+                except Exception:
+                    pass
+        results.append(note)
+    return results
+
+
 def _try_sync_registry(backend: Any, drive_svc: Any) -> Any:
     if isinstance(backend, PureAPIBackend) and drive_svc is not None:
         try:
@@ -225,6 +343,14 @@ class GeminiHubMCPHandler:
             return build_google_services(cfg, interactive=False)
         except Exception:
             return None, None
+
+    def _load_tasks_service(self, cfg: HubConfig) -> Any | None:
+        if not cfg.token_path.is_file():
+            return None
+        try:
+            return build_tasks_service(cfg)
+        except Exception:
+            return None
 
     def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
         args = arguments or {}
@@ -277,15 +403,38 @@ class GeminiHubMCPHandler:
             consume = bool(args.get("consume", False))
             ws = str(args.get("workspace") or "").strip()
             ws_list = [ws] if ws else None
-            notes = backend.consume_unread_notes(workspace_paths=ws_list) if consume else backend.list_unread_notes(workspace_paths=ws_list)
+            tasks_svc = self._load_tasks_service(cfg)
+            task_notes = _sync_google_tasks_inbox(tasks_svc, backend, consume=consume, workspace_paths=ws_list)
+            drive_notes = backend.consume_unread_notes(workspace_paths=ws_list) if consume else backend.list_unread_notes(workspace_paths=ws_list)
+            notes = [*task_notes, *drive_notes]
             items = [
                 {"id": n.note_id, "created_at": n.created_at, "source_device": n.source_device, "source_surface": n.source_surface, "source_url": n.source_url, "workspace_hint": n.workspace_hint, "content": n.content}
                 for n in notes
             ]
-            return {"consumed": consume, "count": len(notes), "notes": items}
+            out: dict[str, Any] = {"consumed": consume, "count": len(notes), "tasks_oauth": has_tasks_oauth_scope(cfg), "notes": items}
+            if cfg.token_path.is_file() and not out["tasks_oauth"]:
+                out["hint"] = "Enable Google Tasks API and run `gemini-hub login` once to unlock zero-click `@Google Tasks` voice/chat handoff."
+            return out
 
         if name == "pull_gemini_doc":
             return self._pull_doc(args=args, backend=backend, drive_svc=drive_svc, docs_svc=docs_svc)
+
+        if name == "pull_clipboard":
+            try:
+                max_chars = max(100, min(int(args.get("max_chars", 100000) or 100000), 500000))
+            except (TypeError, ValueError):
+                max_chars = 100000
+            raw_clip = get_platform_adapter().get_clipboard_text()
+            if not raw_clip or not raw_clip.strip():
+                return {"empty": True, "chars": 0, "truncated": False, "content": "", "saved_note_id": None}
+            truncated = len(raw_clip) > max_chars
+            content = raw_clip[:max_chars] if truncated else raw_clip
+            saved_id: str | None = None
+            if bool(args.get("save_to_inbox", False)):
+                ws_hint = str(args.get("workspace") or "").strip()
+                saved_note = backend.push_note(content.strip(), source_device=cfg.device_name, source_surface="clipboard_mcp", workspace_hint=ws_hint)
+                saved_id = saved_note.note_id
+            return {"empty": False, "chars": len(raw_clip), "truncated": truncated, "content": content, "saved_note_id": saved_id}
 
         raise ValueError(f"Unknown MCP tool: {name}")
 
