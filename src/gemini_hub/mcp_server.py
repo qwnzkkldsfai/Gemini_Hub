@@ -35,7 +35,13 @@ MCP_PROTOCOL_VERSION = "2024-11-05"
 _GOOGLE_URL_ID_RE = re.compile(r"/(?:document|file)/+(?:u/\d+/+)?d/([A-Za-z0-9_-]+)")
 _GOOGLE_QUERY_ID_RE = re.compile(r"[?&]id=([A-Za-z0-9_-]+)")
 _HUB_TASK_TITLE_RE = re.compile(
-    r"^\s*(?:⚡\s*)?\[\s*(?:gemini\s*[-_]?\s*)?hub(?:\s+(\d+)\s*/\s*(\d+))?\s*\]\s*(.*)$",
+    r"^\s*(?:⚡\s*)?(?:"
+    r"[\[\【\(]\s*(?:gemini\s*[-_]?\s*)?hub(?:\s+(\d+)\s*/\s*(\d+))?\s*[\]\】\)]\s*(?:[:：\-—|]\s*)?"
+    r"|"
+    r"(?:gemini\s*[-_]?\s*)?hub"
+    r"(?:\s*[\[\【\(]?\s*(\d+)\s*/\s*(\d+)\s*[\]\】\)]?)?"
+    r"(?:\s*[:：\-—|]\s*|\s+|(?=$|[\u4e00-\u9fff]))"
+    r")(.*)$",
     re.IGNORECASE,
 )
 _TASK_WS_PREFIX_RE = re.compile(r"^\[([^\[\]]+)\]\s*(.*)$")
@@ -264,9 +270,11 @@ def _sync_google_tasks_inbox(
             if not is_dedicated_hub_list and m is None:
                 continue
 
-            part_num = int(m.group(1)) if (m and m.group(1)) else 0
-            part_total = int(m.group(2)) if (m and m.group(2)) else 0
-            clean_title = m.group(3).strip() if m else raw_title
+            raw_p1 = (m.group(1) or m.group(3)) if m else None
+            raw_p2 = (m.group(2) or m.group(4)) if m else None
+            part_num = int(raw_p1) if raw_p1 else 0
+            part_total = int(raw_p2) if raw_p2 else 0
+            clean_title = (m.group(5) or "").strip() if m else raw_title
             ws_hint = ""
             ws_m = _TASK_WS_PREFIX_RE.match(clean_title)
             if ws_m:

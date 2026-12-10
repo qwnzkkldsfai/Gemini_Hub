@@ -142,8 +142,8 @@ gemini-hub init --lang zh-CN
 ### 2. 从 Gemini 四端把讨论结论传回 Antigravity（三种零摩擦入口）
 
 - **入口 A — 全四端纯靠说话：「发到 Hub」（网页版 / 手机语音 / Desktop 零点击首选）**：
-  1. 在手机 Gemini App（哪怕走路语音聊天）、网页版或 Desktop 里直接说一句：*「把刚才敲定的改造方案发到 Hub」* → Gemini 根据你保存的规则自动调用 `@Google Tasks` 新建标题以 `[Hub]` 开头的任务，把完整要点写进任务详情（单条最高 8,192 字，超长自动按 `[Hub 1/2]`、`[Hub 2/2]` 分条）；
-  2. 回到 Antigravity 只说一句：*「收一下 Hub」* → `list_inbox(consume=true)` 自动拉回所有 `[Hub]` 内容、在本地 `archive/inbox/` 归档备份，并当场从 Google Tasks 删掉这些临时任务（**绝不触碰你自己的日常待办事项，云盘也不留任何零散导出文件**）。
+  1. 在手机 Gemini App（哪怕走路语音聊天）、网页版或 Desktop 里直接说一句：*「把刚才敲定的改造方案发到 Hub」* → Gemini 根据你保存的习惯在 Google Tasks 中新建以 `Hub`（或 `[Hub]`）开头的待办任务，把完整要点写进待办详情（单条最高 8,192 字，超长支持 `Hub 1/2`、`Hub 2/2` 分条）；
+  2. 回到 Antigravity 只说一句：*「收一下 Hub」* → `list_inbox(consume=true)` 自动拉回所有 `Hub` 前缀内容、在本地 `archive/inbox/` 归档备份，并当场从 Google Tasks 删掉这些临时任务（**绝不触碰你自己的日常待办事项，云盘也不留任何零散导出文件**）。
 - **入口 B — 同台电脑 1 秒直达：点一下原生「复制」图标（Chrome 侧边栏 / Desktop / 网页版同屏最快）**：
   1. 在右侧 **Chrome 浏览器侧边栏**（或同机的网页版 / Desktop）点一下回复底部的原生 **📋 复制** 图标；
   2. 切回左侧 Antigravity 直接说：*「按我刚复制的方案改」* → 自动调用 `pull_clipboard` 直接读取本机剪贴板全文，**零终端命令、零中间文件**。

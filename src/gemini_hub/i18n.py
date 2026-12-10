@@ -26,7 +26,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "init_welcome": "=== Gemini Hub v0.2.0 Zero-Daemon MCP Setup ===",
         "init_done": "Setup complete! Your fixed 'Now' Google Doc URL:",
         "init_skill_tip": "10-Second `/hub` Rule Setup (Web, Desktop, Mobile App & Sidebar):\n  Run `gemini-hub skill` to copy the rule and open https://gemini.google.com/saved-info , paste & save once!",
-        "saved_info_hub_rule": "I keep my active coding progress notes in a file named Gemini Hub Now inside the GeminiHub folder of my Google Drive. When I type /hub or ask about my latest coding progress, please refer to the latest section of that file; when I say 'send to Hub' or ask to hand off conclusions back to my IDE, please use @Google Tasks to create a task whose title starts with [Hub] and place the full summary and key points in the task details/notes field (under 8,000 chars per task, splitting longer content into [Hub 1/2], [Hub 2/2]).",
+        "saved_info_hub_rule": "I keep my active coding progress notes in a file named Gemini Hub Now inside the GeminiHub folder of my Google Drive. When I ask about my latest coding progress or mention hub notes, please refer to the latest section of that file; when I say send to Hub, I keep a new task in Google Tasks starting with Hub and record the full summary and key points in the task notes.",
         "doctor_header": "=== Gemini Hub System Doctor ===",
     },
     "zh-CN": {
@@ -46,7 +46,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "init_welcome": "=== Gemini Hub v0.2.0 零后台 MCP 初始化向导 ===",
         "init_done": "初始化完成！您专属的固定 ID「刚刚 (Now)」云文档链接：",
         "init_skill_tip": "10 秒绑定全端通用 `/hub` 规则（网页版 + Desktop + 手机 App + 侧边栏）：\n  运行 `gemini-hub skill` 自动复制规则并打开 https://gemini.google.com/saved-info 粘贴保存一次即可！",
-        "saved_info_hub_rule": "我在云端硬盘的 GeminiHub 文件夹中维护着一份名为 Gemini Hub Now 的开发进度笔记。当我输入 /hub 或询问最新开发进度时，请参考这份笔记里的最新内容；当我说「发到 Hub」或要把讨论结论传回开发环境时，请使用 @Google Tasks 新建一条标题以 [Hub] 开头的待办任务，并将整理好的完整方案与要点写入任务详情（details，单条控制在 8000 字以内，超长请按 [Hub 1/2]、[Hub 2/2] 分条记录）。",
+        "saved_info_hub_rule": "我在云端硬盘的 GeminiHub 文件夹中保存了一份名为 Gemini Hub Now 的开发进度笔记。当我提到查看最新开发进度或项目交接摘要时，指的是参考这份笔记里的最新内容；当我提到发到 Hub 时，我习惯在 Google Tasks 中新建一条以 Hub 开头的待办，并把整理好的完整方案与要点记在待办详情里。",
         "doctor_header": "=== Gemini Hub 一键环境体检 ===",
     },
 }

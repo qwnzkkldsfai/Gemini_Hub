@@ -141,9 +141,9 @@ Open a new Antigravity conversation (or refresh MCP servers) and ask in plain la
 
 ### B. Gemini Web, Desktop, Mobile App & Sidebar → Antigravity (3 Zero-Friction Channels)
 
-- **Channel A — Pure Voice/Chat `"Send to Hub"` via `@Google Tasks` (Zero clicks across Mobile, Web & Desktop)**:
-  1. In Gemini Mobile App (even hands-free by voice), Gemini Web, or Desktop, just say: *"Send our final refactoring plan to Hub"* → Gemini calls `@Google Tasks` to create a `[Hub]` task placing the full summary in the `details/notes` field (up to 8,192 chars per task; longer text splits automatically into `[Hub 1/2]`, `[Hub 2/2]`);
-  2. Back in Antigravity, simply say: *"Check my Hub inbox"* → `list_inbox(consume=true)` pulls all `[Hub]` tasks in order, archives a permanent Markdown backup in `archive/inbox/`, and deletes the temporary `[Hub]` tasks from Google Tasks (**never touching your personal to-do tasks and leaving zero clutter in Google Drive**).
+- **Channel A — Pure Voice/Chat `"Send to Hub"` via Google Tasks (Zero clicks across Mobile, Web & Desktop)**:
+  1. In Gemini Mobile App (even hands-free by voice), Gemini Web, or Desktop, just say: *"Send our final refactoring plan to Hub"* → Gemini creates a task starting with `Hub` (or `[Hub]`) in Google Tasks placing the full summary in the task `notes` field (up to 8,192 chars per task; longer text splits across `Hub 1/2`, `Hub 2/2`);
+  2. Back in Antigravity, simply say: *"Check my Hub inbox"* → `list_inbox(consume=true)` pulls all `Hub`-prefixed tasks in order, archives a permanent Markdown backup in `archive/inbox/`, and deletes the temporary `Hub` tasks from Google Tasks (**never touching your personal to-do tasks and leaving zero clutter in Google Drive**).
 - **Channel B — Same-PC 1-Second Copy → `pull_clipboard` (Fastest for Chrome Sidebar, Desktop & Web)**:
   1. Click the native **📋 Copy** icon beneath any reply in **Chrome Sidebar**, Gemini Desktop, or Gemini Web;
   2. Switch to Antigravity and say: *"Implement the plan I just copied"* → `pull_clipboard` reads your system clipboard directly—**zero terminal commands, zero intermediate files**.

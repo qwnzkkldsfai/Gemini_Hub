@@ -727,8 +727,9 @@ def test_google_tasks_mailbox_isolates_personal_todos_and_reassembles_multipart(
     )
 
     mock_tasks = SharedMockTasksService()
-    # 1. Personal to-do tasks MUST NEVER be returned or deleted
+    # 1. Personal to-do tasks (including words starting with "Hub" like "HubSpot") MUST NEVER be returned or deleted
     personal_id = mock_tasks.add_task("default_list", "买牛奶和鸡蛋", "下班顺路去超市", "2026-12-10T09:00:00Z")
+    hubspot_id = mock_tasks.add_task("default_list", "HubSpot renewal review", "Personal sales task", "2026-12-10T09:05:00Z")
     # 2. Targeted to another workspace -> must stay untouched when filtering for Gemini_Hub
     other_ws_id = mock_tasks.add_task(
         "default_list",
@@ -749,7 +750,14 @@ def test_google_tasks_mailbox_isolates_personal_todos_and_reassembles_multipart(
         "上半部分：语音对手机说『发到 Hub』写入 @Google Tasks。",
         "2026-12-10T11:15:10Z",
     )
-    # 4. Unprefixed task inside dedicated "Gemini Hub" task list
+    # 4. Natural unbracketed "Hub：..." prefix produced by Saved-Info-safe phrasing
+    plain_hub_id = mock_tasks.add_task(
+        "default_list",
+        "Hub：无方括号自然前缀方案",
+        "兼容 Gemini Saved Info 安全措辞生成的 Hub 开头待办",
+        "2026-12-10T11:18:00Z",
+    )
+    # 5. Unprefixed task inside dedicated "Gemini Hub" task list
     ded_id = mock_tasks.add_task(
         "hub_list",
         "侧边栏补充想法 ⚡",
@@ -762,29 +770,32 @@ def test_google_tasks_mailbox_isolates_personal_todos_and_reassembles_multipart(
 
     mcp = GeminiHubMCPHandler(config=cfg)
 
-    # Peek (consume=False) returns 3 matching tasks in exact 1/2 -> 2/2 -> dedicated order without deleting
+    # Peek (consume=False) returns 4 matching tasks in exact 1/2 -> 2/2 -> plain Hub -> dedicated order without deleting
     peek = mcp.call_tool("list_inbox", {"consume": False, "workspace": "Gemini_Hub"})
-    assert peek["count"] == 3
+    assert peek["count"] == 4
     assert peek["tasks_oauth"] is True
     assert "上半部分" in peek["notes"][0]["content"]
     assert "(1/2)" in peek["notes"][0]["content"]
     assert "下半部分" in peek["notes"][1]["content"]
     assert "(2/2)" in peek["notes"][1]["content"]
-    assert "专用 Gemini Hub 列表" in peek["notes"][2]["content"]
+    assert "无方括号自然前缀方案" in peek["notes"][2]["content"]
+    assert "专用 Gemini Hub 列表" in peek["notes"][3]["content"]
     assert part1_id in mock_tasks.tasks_by_list["default_list"]
 
     # Consume (consume=True) archives locally to archive/inbox/gtask_*.md and deletes ONLY matched Hub tasks
     consumed = mcp.call_tool("list_inbox", {"consume": True, "workspace": "Gemini_Hub"})
-    assert consumed["count"] == 3
+    assert consumed["count"] == 4
     assert part1_id not in mock_tasks.tasks_by_list["default_list"]
     assert part2_id not in mock_tasks.tasks_by_list["default_list"]
+    assert plain_hub_id not in mock_tasks.tasks_by_list["default_list"]
     assert ded_id not in mock_tasks.tasks_by_list["hub_list"]
 
-    # Personal task & other-workspace task remain 100% untouched!
+    # Personal tasks & other-workspace task remain 100% untouched!
     assert personal_id in mock_tasks.tasks_by_list["default_list"]
+    assert hubspot_id in mock_tasks.tasks_by_list["default_list"]
     assert other_ws_id in mock_tasks.tasks_by_list["default_list"]
     archived_files = list((hub_dir / "archive" / "inbox").glob("gtask_*.md"))
-    assert len(archived_files) == 3
+    assert len(archived_files) == 4
 
 
 def test_legacy_2_scope_token_degrades_gracefully_and_interactive_login_upgrades_scopes(
@@ -862,12 +873,17 @@ def test_pull_clipboard_direct_read_truncation_and_optional_inbox_save(
     assert len(trunc_res["content"]) == 120
 
 
-def test_bidirectional_saved_info_rule_mentions_google_tasks_and_hub_prefix() -> None:
+def test_bidirectional_saved_info_rule_is_filter_safe_and_covers_drive_and_tasks() -> None:
     from gemini_hub.i18n import t
 
     for lang in ("zh-CN", "en"):
         rule = t("saved_info_hub_rule", lang=lang, title=t("now_doc_title", lang=lang))
-        assert "@Google Tasks" in rule
-        assert "[Hub]" in rule
+        assert "Gemini Hub Now" in rule
+        assert "Google Tasks" in rule
+        assert "Hub" in rule
+        # Must stay free of @Extension / slash-command / bracket tokens blocked by Gemini Saved Info filter
+        assert "@" not in rule
+        assert "/hub" not in rule.lower()
+        assert "[" not in rule and "]" not in rule
 
 
