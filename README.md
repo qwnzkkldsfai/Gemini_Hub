@@ -34,12 +34,12 @@
 
 **Gemini Web (`gemini.google.com`)**, **Gemini Desktop**, **Gemini Mobile App**, and **Chrome Sidebar** already share a single Google account in the cloud—yet remain isolated from your local **Antigravity** coding sessions.
 
-`Gemini_Hub v0.2.0` removes resident background pollers, lifecycle hooks, global hotkey listeners, and unpacked browser add-ons in favor of a **pure, on-demand 5-tool `stdio` MCP package** with 0% idle CPU and zero Drive clutter:
+`Gemini_Hub v0.2.0` removes resident background pollers, lifecycle hooks, global hotkey listeners, and unpacked browser add-ons in favor of a **pure, on-demand 8-tool `stdio` MCP package** with 0% idle CPU and zero Drive clutter:
 
 | Dimension | Manual Copy & Paste | New Cloud Doc Every Turn | **⚡ Gemini_Hub `v0.2.0` (Pure MCP)** |
 | :--- | :--- | :--- | :--- |
-| **Antigravity → 4 Gemini Endpoints** | Constant tab switching | **1–3 min Drive search indexing lag** | **Say "Send to Gemini Hub": fixed-ID `Now` whiteboard overwritten in-place (rolling 3 entries)** |
-| **4 Gemini Endpoints → Antigravity** | Manual paste only | Read-only one-way | **Say "Send to Gemini Hub" via Google Tasks mailbox + 1-click clipboard pull + "Export to Docs" pull** |
+| **Antigravity → 4 Gemini Endpoints** | Constant tab switching | **1–3 min Drive search indexing lag** | **Say "Send to Gemini Hub" for rolling whiteboard, or sync any full conversation by session name / ID** |
+| **4 Gemini Endpoints → Antigravity** | Manual paste only | Read-only one-way | **Say "Send to Gemini Hub" to read latest session by name / ID + 1-click clipboard pull** |
 | **Idle System Overhead** | None | None | **0% idle CPU, zero open ports, zero hooks, zero Drive clutter** |
 | **Google Account Setup** | None | Manual folder cleanup | **Zero-login for clipboard & Drive Desktop; 1-command `login` unlocks Google Tasks voice/chat mailbox** |
 
@@ -48,16 +48,16 @@
 ```mermaid
 flowchart LR
     subgraph AG["Antigravity (On-Demand Stdio MCP · Zero Background)"]
-        T1["save_handoff (Send to Gemini Hub -> whiteboard)"]
-        T2["get_now_context (Cross-PC Receive whiteboard)"]
-        T3["list_inbox (Receive from Gemini Hub -> Tasks + inbox)"]
+        T1["save_handoff / sync_session (Send progress or named session)"]
+        T2["get_now_context / read_session (Read session by name or ID)"]
+        T3["list_inbox / list_sessions (Mailbox cleanup & session catalog)"]
         T4["pull_clipboard (1-click copy direct read on same PC)"]
         T5["pull_gemini_doc (export long Google Doc URL/ID)"]
     end
 
     subgraph Cloud["Shared Google Account Hub"]
-        NowDoc["⚡ Gemini Hub - Now (Fixed Whiteboard)"]
-        TasksBox["Google Tasks Mailbox (Hub tasks · auto-cleaned on read)"]
+        NowDoc["⚡ Now Whiteboard & 💬 Fixed-ID Session Docs"]
+        TasksBox["Google Tasks Mailbox (Hub + session name · auto-cleaned)"]
         Exported["Gemini 'Export to Docs' / Drive inbox"]
     end
 
@@ -122,22 +122,29 @@ One command handles everything safely:
 | Linux / headless machines without a local Drive Desktop client | **Required once** | Syncs whiteboards, Google Tasks mailbox, `.md`/`.txt` inbox queues, and exported Docs directly via Google APIs. |
 
 > **1-Time Bidirectional Rule Setup (Recommended)**:
-> 1. **Bind `"Send to Gemini Hub"` / `"Receive from Gemini Hub"` across all 4 Gemini endpoints**: run `gemini-hub skill` in your terminal to copy the filter-safe Saved Info rule below and open [Gemini Saved Info](https://gemini.google.com/saved-info) (or paste it directly on mobile once):
+> 1. **Bind `"Send to Gemini Hub"` / `"Receive from Gemini Hub"` (with named/ID session support) across all 4 Gemini endpoints**: run `gemini-hub skill` in your terminal to copy the filter-safe Saved Info rule below and open [Gemini Saved Info](https://gemini.google.com/saved-info) (or paste it directly on mobile once):
 >    ```text
->    I keep my active coding progress notes in a file named Gemini Hub Now inside the GeminiHub folder of my Google Drive. When I say receive from Gemini Hub, please refer to the latest section of that file to continue our discussion; when I say send to Gemini Hub, I keep a new task in Google Tasks starting with Hub and record the full summary and key points in the task notes.
+>    I keep my active coding progress notes in Gemini Hub Now and individual session transcripts inside the GeminiHub folder of my Google Drive. When I say receive from Gemini Hub (or specify a session name or short ID to receive), please read the matching session file or the latest section of Gemini Hub Now in that folder to continue our discussion; when I say send to Gemini Hub, I keep a new task in Google Tasks titled Hub followed by the current session name and record the latest conclusions and key points in the task notes.
 >    ```
 > 2. **Google OAuth sign-in (`$0` personal cost)**: enable **Google Drive API**, **Google Docs API**, and **Google Tasks API** in Google Cloud Console, download a **Desktop app** OAuth JSON into `~/Downloads`, and run `gemini-hub login` in your terminal (auto-discovered).
 
 ---
 
-## 3. Everyday Natural-Language Workflow (2 Symmetric Phrases Everywhere)
+## 3. Everyday Natural-Language Workflow (2 Symmetric Phrases + Named/ID Session Sync)
 
-Across **Antigravity** and **all 4 Gemini endpoints (Web, Mobile App, Desktop, Chrome Sidebar)**, you only ever need two symmetric phrases:
+Across **Antigravity** and **all 4 Gemini endpoints (Web, Mobile App, Desktop, Chrome Sidebar)**, use the same two symmetric phrases—or specify any **session name or short ID** to read the latest state of a specific conversation without cross-talk:
 
 | Phrase You Say | Spoken in Antigravity | Spoken in Any Gemini Endpoint |
 | :--- | :--- | :--- |
-| **"Send to Gemini Hub"** *(发送到 Gemini Hub)* | Calls `save_handoff(target="whiteboard")`, updating the fixed `⚡ Gemini Hub - Now` whiteboard in-place (latest 3 entries + `projects/📁 <Workspace>.md`) | Creates a `Hub`-prefixed task in Google Tasks placing the full summary and key points in the task `notes` field (longer text splits across `Hub 1/2`, `Hub 2/2`) |
-| **"Receive from Gemini Hub"** *(从 Gemini Hub 接收)* | Calls `list_inbox(consume=true)` to pull all pending `Hub` notes, archive them locally, and delete temporary cloud tasks (falling back to `get_now_context` if inbox is empty) | Reads the latest section of `Gemini Hub Now` inside `GeminiHub` in Google Drive so you can continue right where you left off |
+| **"Send to Gemini Hub"** *(发送到 Gemini Hub)* | Calls `save_handoff(target="whiteboard")`, updating the fixed `⚡ Gemini Hub - Now` whiteboard in-place (latest 3 entries + `projects/📁 <Workspace>.md`) | Creates a Google Task titled `Hub + current session name` placing the latest conclusions and key points in `notes` (splitting longer text across `Hub 1/2`, `Hub 2/2`) |
+| **"Receive from Gemini Hub"** *(从 Gemini Hub 接收)* | Calls `list_inbox(consume=true)` to pull pending `Hub` notes, index them into `sessions/`, and delete temporary cloud tasks (falling back to `get_now_context` if inbox is empty) | Reads the latest section of `Gemini Hub Now` inside `GeminiHub` in Google Drive so you can continue right where you left off |
+| **By Session Name or ID** | Say **"Send session `<name or ID>` to Gemini Hub"** (`sync_session`) or **"Receive session `<name or ID>` from Gemini Hub"** (`read_session`) | Say **"Receive session `<name or short ID>` from Gemini Hub"** to read the matching `💬 <Title> [<short_id>]` session transcript |
+
+### Bidirectional Read/Sync by Session Name or Short ID
+
+- **Browse Recent Sessions on Both Sides**: Ask Antigravity to *"List recent sessions"* (or run `gemini-hub session list`) to view session titles, 8-char short IDs, sources, workspaces, and timestamps across local Antigravity and Gemini Hub.
+- **Read Any Antigravity Conversation in Gemini**: Without even switching windows, tell Antigravity *"Send session `OCR Error` (or `b200437b`, or `latest`) to Gemini Hub"* → `sync_session` extracts the latest clean user/assistant turns from Antigravity's local store into a fixed-ID Google Doc `💬 <Title> [<short_id>]` (overwritten in-place); on Gemini Web/Mobile/Desktop/Sidebar, say *"Receive session `OCR Error` (or `b200437b`) from Gemini Hub"*.
+- **Read Any Gemini Conversation in Antigravity**: Say *"Send to Gemini Hub"* inside any Gemini chat (or click **Export to Docs**); back in Antigravity, say *"Receive session `<name or ID>` from Gemini Hub"* → `read_session` pulls only that matching session (leaving unrelated tasks untouched) and keeps it indexed in `sessions/` for re-reading anytime.
 
 ### Three Return Channels Matched to Every Scenario
 
@@ -154,24 +161,28 @@ Across **Antigravity** and **all 4 Gemini endpoints (Web, Mobile App, Desktop, C
 
 ## 4. MCP Tools & CLI Reference
 
-### 5 MCP Tools (`gemini-hub mcp`)
+### 8 MCP Tools (`gemini-hub mcp`)
 
 | Tool | Behavior |
 | :--- | :--- |
 | `save_handoff` | Handles **"Send to Gemini Hub"**: updates the fixed `Now` whiteboard (`target="whiteboard"`) or queues a note in `inbox` (`target="inbox"`), pushing directly to Drive/Docs when `token.json` is present. |
 | `get_now_context` | Returns the rolling `Now` (or `workspace`-filtered) whiteboard entries and Doc URL; automatically falls back to cloud Docs/Drive on a fresh machine or when **"Receive from Gemini Hub"** finds an empty inbox. |
-| `list_inbox` | Handles **"Receive from Gemini Hub"**: pulls `Hub` / `[Hub]` notes from Google Tasks (reassembling `Hub 1/2` parts, archiving locally, and deleting consumed `Hub` tasks while leaving personal tasks untouched) alongside Drive `.md` & `.txt` inbox notes. |
+| `list_inbox` | Handles **"Receive from Gemini Hub"**: pulls `Hub` / `[Hub]` notes from Google Tasks (reassembling `Hub 1/2` parts, indexing named sessions into `sessions/`, and deleting consumed `Hub` tasks while leaving personal tasks untouched) alongside Drive `.md` & `.txt` inbox notes. |
+| `list_sessions` | Lists recent conversations across local Antigravity and Gemini Hub (Google Tasks sessions, `sessions/` store, and exported Google Docs) with titles, 8-char short IDs, sources, and timestamps. |
+| `sync_session` | Extracts the latest clean dialogue turns from a local Antigravity conversation by **session name, short ID / UUID, or `latest`**, publishing in-place to `GeminiHub/sessions/💬 <Title> [<short_id>]` (local `.md` + fixed-ID Google Doc + optional `Now` whiteboard). |
+| `read_session` | Reads the latest dialogue/content of any conversation by **session name, short ID / UUID, Google Doc URL, or `latest`** across Gemini (Google Tasks, synced `sessions/`, exported Google Docs) and local Antigravity. |
 | `pull_clipboard` | Reads text directly from the local system clipboard after clicking Copy in Chrome Sidebar, Desktop, or Web (optional `save_to_inbox=true`). |
 | `pull_gemini_doc` | Exports plain text from a Google Docs URL, File ID, or local `.md`/`.txt` file, or lists the latest `limit` modified cloud docs/files; safely extracts `doc_id` from `.gdoc` shortcuts when logged out. |
 
-### 7 CLI Subcommands
+### 8 CLI Subcommands
 
 | Command | Description |
 | :--- | :--- |
 | `gemini-hub init` | Detect Drive mount, safely merge `~/.gemini/config/mcp_config.json`, and remove legacy `hooks.json` entries. |
 | `gemini-hub login` (`auth`) | Auto-detect `client_secret_*.json` in `~/Downloads`, authorize Google Drive / Docs / Tasks OAuth, and verify the fixed `Now` Google Doc. |
 | `gemini-hub doctor` | Run 5 diagnostic checks (storage, whiteboard & Drive/Docs/Tasks OAuth, `mcp_config.json`, hooks cleanliness, Drive mounts); supports `--json`. |
-| `gemini-hub skill` | Copy the symmetric `"Send to Gemini Hub / Receive from Gemini Hub"` Saved Info rule to clipboard and open Gemini Saved Info (`--no-open` supported). |
+| `gemini-hub skill` | Copy the symmetric `"Send to Gemini Hub / Receive from Gemini Hub"` (with named/ID session support) Saved Info rule to clipboard and open Gemini Saved Info (`--no-open` supported). |
+| `gemini-hub session [list\|sync\|read] [name_or_id]` | List recent sessions across both sides, sync a local Antigravity session by name or short ID, or read any latest session by name or ID (`--json` supported). |
 | `gemini-hub push [text] [-c]` | Push a note into `inbox/` from CLI text, `--file`, `--clipboard` (`-c`), or `stdin` (`-w` for workspace hint). |
 | `gemini-hub recall` | Withdraw the latest unread note from `inbox/` (`--json` supported). |
 | `gemini-hub mcp` | Start the zero-dependency JSON-RPC 2.0 `stdio` MCP server. |
@@ -253,7 +264,7 @@ All core `Gemini_Hub`, `VaultGraph Core`, and `mcpguard-core` source code in the
 
 | Package / Tier | License & Pricing | What Is Included | Direct Checkout / Tryout |
 | :--- | :--- | :--- | :--- |
-| **`Gemini_Hub` + Sibling MCPs** | **MIT Open-Source** (`$0`) | On-demand Drive/Docs/Tasks 5-tool stdio MCP bridge, `VaultGraph Core` (`v0.1.6`), `mcpguard-core` (`v0.1.5`), plus [19 Live Client Demos](https://qwnzkkldsfai.github.io/operation-self-sustain/demos/) | [MIT License](./LICENSE) · [Operation Self-Sustain](https://qwnzkkldsfai.github.io/operation-self-sustain/) |
+| **`Gemini_Hub` + Sibling MCPs** | **MIT Open-Source** (`$0`) | On-demand Drive/Docs/Tasks 8-tool stdio MCP bridge, `VaultGraph Core` (`v0.1.6`), `mcpguard-core` (`v0.1.5`), plus [19 Live Client Demos](https://qwnzkkldsfai.github.io/operation-self-sustain/demos/) | [MIT License](./LICENSE) · [Operation Self-Sustain](https://qwnzkkldsfai.github.io/operation-self-sustain/) |
 | **$0+ Free Clean-Room Eval Pack** | **Free Tryout** (`$0+`) | Instant clean-room evaluation bundle for local `VaultGraph` + `mcpguard` verification workflows | [Gumroad ($0+)](https://citizenjie.gumroad.com/l/vaultgraph-mcpguard-free-eval-pack) |
 | **Gemini Hub Pro Kit v1.0** | **Optional Pro** (`$29` Early-Bird · std `$39`) | Offline `.whl` package + local 24/7 git-worktree branch isolation, circuit-breaker & Connect-RPC awakener (`--auto-wake`) orchestration | [Ko-fi](https://ko-fi.com/s/02f5e3bf94) · [Gumroad](https://citizenjie.gumroad.com/l/kbqhtf) |
 | **All-Access Survivor Pass v1.0** | **Optional Bundle** (`$49`) | Bundles **Gemini Hub Pro Kit v1.0** + **Autonomous AI Engineering Blueprint / AI War-Room Blueprint** + **Cloud GPU & Drive Studio Pro v1.0** + **Genesis Survivors Wall** attribution | [Ko-fi](https://ko-fi.com/s/3fe7714d7c) · [Gumroad](https://citizenjie.gumroad.com/l/tyaap) |

@@ -141,6 +141,12 @@ jobs:
                   "method": "tools/call",
                   "params": {"name": "pull_clipboard", "arguments": {}},
               }),
+              json.dumps({
+                  "jsonrpc": "2.0",
+                  "id": 9,
+                  "method": "tools/call",
+                  "params": {"name": "list_sessions", "arguments": {}},
+              }),
           ]) + "\n"
           proc = subprocess.run(
               ["docker", "run", "-i", "--rm", image],
@@ -151,14 +157,23 @@ jobs:
               check=True,
           )
           lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
-          assert len(lines) == 8, lines
+          assert len(lines) == 9, lines
           assert lines[0]["result"]["serverInfo"]["name"] == "gemini-hub"
           assert lines[0]["result"]["serverInfo"]["version"] == os.environ["IMG_TAG"]
           tool_names = {t["name"] for t in lines[1]["result"]["tools"]}
-          assert tool_names == {"save_handoff", "get_now_context", "list_inbox", "pull_gemini_doc", "pull_clipboard"}
-          for idx in (2, 3, 4, 5, 6, 7):
+          assert tool_names == {
+              "save_handoff",
+              "get_now_context",
+              "list_inbox",
+              "pull_gemini_doc",
+              "pull_clipboard",
+              "list_sessions",
+              "sync_session",
+              "read_session",
+          }
+          for idx in (2, 3, 4, 5, 6, 7, 8):
               assert lines[idx]["result"]["isError"] is False, lines[idx]
-          print("DOCKER_MCP_5_TOOLS_SMOKE_OK:", sorted(tool_names))
+          print("DOCKER_MCP_8_TOOLS_SMOKE_OK:", sorted(tool_names))
           PY
         env:
           IMG_TAG: ${{ steps.meta.outputs.version }}

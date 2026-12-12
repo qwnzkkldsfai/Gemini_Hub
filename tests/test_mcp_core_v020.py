@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -351,6 +352,9 @@ def test_subprocess_4_tools_roundtrip_cjk_emoji_and_gdoc_shortcut(tmp_path: Path
         "list_inbox",
         "pull_gemini_doc",
         "pull_clipboard",
+        "list_sessions",
+        "sync_session",
+        "read_session",
     }
     assert pc1_resps[2]["result"]["isError"] is False
     assert pc1_resps[3]["result"]["isError"] is False
@@ -897,5 +901,277 @@ def test_bidirectional_saved_info_rule_is_filter_safe_and_covers_drive_and_tasks
     by_tool = {spec["name"]: spec["description"] for spec in MCP_TOOLS_SPEC}
     assert "发送到 Gemini Hub" in by_tool["save_handoff"]
     assert "从 Gemini Hub 接收" in by_tool["list_inbox"]
+
+
+def _seed_mock_antigravity_store(agy_dir: Path) -> tuple[str, str]:
+    """Create a realistic local Antigravity SQLite + pbtxt + truncated transcript store."""
+    agy_dir.mkdir(parents=True, exist_ok=True)
+    db_path = agy_dir / "conversation_summaries.db"
+    conn = sqlite3.connect(str(db_path))
+    conn.execute(
+        "CREATE TABLE conversation_summaries ("
+        "conversation_id text PRIMARY KEY, title text, preview text, step_count integer, "
+        "last_modified_time datetime, workspace_uris text, parent_conversation_id text, "
+        "nesting_depth integer, killed numeric)"
+    )
+    conn.execute(
+        "CREATE TABLE conversations_fts ("
+        "conversation_id text, chunk_index integer, title text, workspace text, project text)"
+    )
+
+    cid_older = "6e830781-2d1c-48af-b0ec-3518cc9d235e"
+    cid_newer = "b200437b-596b-4937-87b4-e3e21283efa7"
+    cid_subagent = "deadbeef-1111-2222-3333-444455556666"
+
+    conn.execute(
+        "INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            cid_older,
+            "Craft Outreach Pipeline",
+            "Outreach",
+            25,
+            "2026-12-12 09:30:00+00:00",
+            '["file:///E:/Projects/Outreach_Lab"]',
+            "",
+            0,
+            0,
+        ),
+    )
+    conn.execute(
+        "INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            cid_newer,
+            "Auto Generated OCR Title",
+            "OCR",
+            42,
+            "2026-12-12 11:45:00+00:00",
+            '["file:///E:/%E5%B0%8F%E5%BC%80%E5%8F%91/%E6%B3%95%E8%80%83%E5%BF%85%E8%BF%87"]',
+            "",
+            0,
+            0,
+        ),
+    )
+    # Child subagent is newer by timestamp, but MUST NOT hijack `latest` top-level lookup!
+    conn.execute(
+        "INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            cid_subagent,
+            "Internal Subagent Worker",
+            "Sub",
+            5,
+            "2026-12-12 12:30:00+00:00",
+            '["file:///E:/Projects/Sub"]',
+            cid_newer,
+            1,
+            0,
+        ),
+    )
+    conn.execute(
+        "INSERT INTO conversations_fts VALUES (?, -1, ?, ?, ?)",
+        (cid_newer, "Auto Generated OCR Title", "%E6%B3%95%E8%80%83%E5%BF%85%E8%BF%87", "法考必过"),
+    )
+    conn.commit()
+    conn.close()
+
+    # User renamed cid_newer in annotations/<cid>.pbtxt -> custom title takes precedence!
+    ann_dir = agy_dir / "annotations"
+    ann_dir.mkdir(parents=True, exist_ok=True)
+    (ann_dir / f"{cid_newer}.pbtxt").write_text('title:"法考物权编OCR校对"\n', encoding="utf-8")
+
+    for cid, user_msg, full_model_msg in (
+        (cid_older, "帮我检查出海邮件漏斗转化率", "已完成漏斗转化率诊断，建议简化首封 CTA。"),
+        (
+            cid_newer,
+            "请核对善意取得条款里的形近字错误 ⚡",
+            "已完整核对第 311 条善意取得全部段落：共修正『受让人/授让人』等 4 处 OCR 识别偏差，全文复核无误。",
+        ),
+        (cid_subagent, "Subagent prompt", "Subagent internal output"),
+    ):
+        logs_dir = agy_dir / "brain" / cid / ".system_generated" / "logs"
+        logs_dir.mkdir(parents=True, exist_ok=True)
+        compact_lines = [
+            json.dumps(
+                {
+                    "source": "USER_EXPLICIT",
+                    "type": "USER_INPUT",
+                    "created_at": "2026-12-12T11:40:00Z",
+                    "content": f"<USER_REQUEST>\n{user_msg}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nlocal time\n</ADDITIONAL_METADATA>",
+                },
+                ensure_ascii=False,
+            ),
+            json.dumps(
+                {
+                    "source": "MODEL",
+                    "type": "PLANNER_RESPONSE",
+                    "created_at": "2026-12-12T11:44:00Z",
+                    "content": full_model_msg[:12] + "<truncated>",
+                    "truncated_fields": ["content"],
+                },
+                ensure_ascii=False,
+            ),
+        ]
+        full_lines = [
+            compact_lines[0],
+            json.dumps(
+                {
+                    "source": "MODEL",
+                    "type": "PLANNER_RESPONSE",
+                    "created_at": "2026-12-12T11:44:00Z",
+                    "content": full_model_msg,
+                },
+                ensure_ascii=False,
+            ),
+        ]
+        (logs_dir / "transcript.jsonl").write_text("\n".join(compact_lines) + "\n", encoding="utf-8")
+        (logs_dir / "transcript_full.jsonl").write_text("\n".join(full_lines) + "\n", encoding="utf-8")
+
+    return cid_older, cid_newer
+
+
+def test_antigravity_sqlite_discovery_truncated_transcript_and_fixed_doc_session_sync(
+    isolated_hub_env: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cid_older, cid_newer = _seed_mock_antigravity_store(isolated_hub_env["agy_dir"])
+    hub_dir = isolated_hub_env["hub_dir"]
+    cfg = HubConfig(language="zh-CN", storage_mode="local_sync", hub_dir=str(hub_dir))
+    cfg.save()
+    cfg.token_path.write_text('{"token": "mock"}', encoding="utf-8")
+
+    mock_docs = SharedMockDocsService()
+    mock_drive = SharedMockDriveService(mock_docs)
+    monkeypatch.setattr("gemini_hub.mcp_server.build_google_services", lambda c, interactive=False: (mock_drive, mock_docs))
+    monkeypatch.setattr("gemini_hub.mcp_server.build_tasks_service", lambda c: None)
+
+    mcp = GeminiHubMCPHandler(config=cfg)
+
+    # 1. list_sessions lists top-level sessions (subagent excluded, pbtxt custom title wins)
+    listed = mcp.call_tool("list_sessions", {"source": "antigravity"})
+    assert listed["count"] == 2
+    assert listed["sessions"][0]["short_id"] == "b200437b"
+    assert listed["sessions"][0]["title"] == "法考物权编OCR校对"
+    assert listed["sessions"][0]["workspace"] == "法考必过"
+
+    # 2. sync_session("latest") picks top-level b200437b (NOT child subagent!) and recovers untruncated text
+    synced1 = mcp.call_tool("sync_session", {"session": "latest"})
+    assert synced1["session_id"] == cid_newer
+    assert synced1["short_id"] == "b200437b"
+    assert synced1["synced_remote"] is True
+    fixed_session_doc_id = synced1["doc_id"]
+    assert fixed_session_doc_id
+
+    md_text = Path(synced1["local_md"]).read_text(encoding="utf-8")
+    assert "请核对善意取得条款里的形近字错误 ⚡" in md_text
+    assert "全文复核无误" in md_text
+    assert "<ADDITIONAL_METADATA>" not in md_text
+
+    # 3. Re-syncing same session by 8-char short ID with new title overwrites SAME Google Doc ID & cleans old .md
+    synced2 = mcp.call_tool("sync_session", {"session": "b200437b", "title": "物权编终版定稿"})
+    assert synced2["doc_id"] == fixed_session_doc_id
+    md_files = list((hub_dir / "sessions").glob("*[[]b200437b[]].md"))
+    assert len(md_files) == 1
+    assert "物权编终版定稿" in md_files[0].name
+
+    # 4. Reading older local session by name keyword ("Outreach") works directly
+    read_older = mcp.call_tool("read_session", {"session": "Outreach", "source": "antigravity"})
+    assert read_older["session_id"] == cid_older
+    assert "出海邮件漏斗转化率" in read_older["content"]
+
+
+def test_gemini_tasks_docs_and_cross_machine_bidirectional_session_read_by_name_or_id(
+    tmp_path: Path,
+    isolated_hub_env: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _seed_mock_antigravity_store(isolated_hub_env["agy_dir"])
+    mock_docs = SharedMockDocsService()
+    mock_drive = SharedMockDriveService(mock_docs)
+    mock_tasks = SharedMockTasksService()
+
+    # Two distinct Gemini conversations sent via Google Tasks ("发送到 Gemini Hub")
+    t_law_1 = mock_tasks.add_task(
+        "default_list",
+        "Hub 1/2 [民诉管辖异议]：级别管辖与地域管辖衔接",
+        "第一部分：合同履行地约定不明时的被告住所地规则。",
+        "2026-12-12T12:10:01Z",
+    )
+    t_law_2 = mock_tasks.add_task(
+        "default_list",
+        "Hub 2/2 [民诉管辖异议]：级别管辖与地域管辖衔接",
+        "第二部分：移送管辖不得再行移送的例外情形。",
+        "2026-12-12T12:10:02Z",
+    )
+    t_pricing = mock_tasks.add_task(
+        "default_list",
+        "Hub：SaaS定价分层讨论",
+        "保留免费洁净室评测层 + $29 专业包。",
+        "2026-12-12T12:05:00Z",
+    )
+
+    # Also a Gemini conversation exported directly to Google Docs
+    exported_gdoc = mock_drive.files().create(
+        body={"name": "刑法因果关系深度复盘", "mimeType": GDOC_MIME, "modifiedTime": "2026-12-12T11:50:00Z"},
+        fields="id",
+    ).execute()
+    exported_gdoc_id = exported_gdoc["id"]
+    mock_docs.documents().batchUpdate(
+        documentId=exported_gdoc_id,
+        body={"requests": [{"insertText": {"location": {"index": 1}, "text": "相当因果关系说与客观归责理论对比 ⚡\n"}}]},
+    ).execute()
+
+    monkeypatch.setattr("gemini_hub.mcp_server.build_google_services", lambda c, interactive=False: (mock_drive, mock_docs))
+    monkeypatch.setattr("gemini_hub.mcp_server.build_tasks_service", lambda c: mock_tasks)
+
+    # Workstation A (pure_api)
+    cfg_a_dir = tmp_path / "pc_a_cfg"
+    cache_a_dir = tmp_path / "pc_a_cache"
+    cfg_a_dir.mkdir(parents=True)
+    (cfg_a_dir / "token.json").write_text('{"token": "ok"}', encoding="utf-8")
+    monkeypatch.setenv("GEMINI_HUB_CONFIG_DIR", str(cfg_a_dir))
+    monkeypatch.setenv("GEMINI_HUB_CACHE_DIR", str(cache_a_dir))
+    cfg_a = HubConfig(language="zh-CN", storage_mode="pure_api", device_name="PC-A")
+    cfg_a.save()
+    mcp_a = GeminiHubMCPHandler(config=cfg_a)
+
+    # 1. Reading Gemini session "民诉管辖" consumes ONLY its 2 tasks, leaving "SaaS定价分层讨论" intact!
+    law_sess = mcp_a.call_tool("read_session", {"session": "民诉管辖", "source": "gemini"})
+    assert law_sess["title"] == "民诉管辖异议"
+    assert "第一部分" in law_sess["content"] and "第二部分" in law_sess["content"]
+    assert t_law_1 not in mock_tasks.tasks_by_list["default_list"]
+    assert t_law_2 not in mock_tasks.tasks_by_list["default_list"]
+    assert t_pricing in mock_tasks.tasks_by_list["default_list"]
+
+    # 2. Re-reading "民诉管辖" (or by its short_id) AFTER task deletion still succeeds from persisted sessions!
+    law_again = mcp_a.call_tool("read_session", {"session": law_sess["short_id"], "source": "gemini"})
+    assert law_again["title"] == "民诉管辖异议"
+    assert "第二部分" in law_again["content"]
+
+    # 3. Reading exported Gemini Google Doc by session name ("刑法因果关系") works seamlessly
+    crim_sess = mcp_a.call_tool("read_session", {"session": "刑法因果关系", "source": "gemini"})
+    assert crim_sess["session_id"] == exported_gdoc_id
+    assert "客观归责理论对比 ⚡" in crim_sess["content"]
+
+    # 4. Sync PC-A's Antigravity session "法考物权编OCR校对" (b200437b) to cloud, then read it on PC-B (empty local brain!)
+    synced_a = mcp_a.call_tool("sync_session", {"session": "法考物权编"})
+    assert synced_a["synced_remote"] is True
+
+    empty_agy_b = tmp_path / "empty_agy_b"
+    empty_agy_b.mkdir(parents=True)
+    monkeypatch.setenv("GEMINI_HUB_ANTIGRAVITY_DIR", str(empty_agy_b))
+
+    cfg_b_dir = tmp_path / "pc_b_cfg"
+    cache_b_dir = tmp_path / "pc_b_cache"
+    cfg_b_dir.mkdir(parents=True)
+    (cfg_b_dir / "token.json").write_text('{"token": "ok"}', encoding="utf-8")
+    monkeypatch.setenv("GEMINI_HUB_CONFIG_DIR", str(cfg_b_dir))
+    monkeypatch.setenv("GEMINI_HUB_CACHE_DIR", str(cache_b_dir))
+    cfg_b = HubConfig(language="zh-CN", storage_mode="pure_api", device_name="PC-B")
+    cfg_b.save()
+    mcp_b = GeminiHubMCPHandler(config=cfg_b)
+
+    # PC-B reads PC-A's session both by session name AND by 8-char short ID!
+    pulled_on_b = mcp_b.call_tool("read_session", {"session": "b200437b"})
+    assert pulled_on_b["title"] == "法考物权编OCR校对"
+    assert "善意取得" in pulled_on_b["content"]
 
 

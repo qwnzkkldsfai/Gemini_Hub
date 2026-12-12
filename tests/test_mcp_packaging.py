@@ -207,6 +207,9 @@ def test_mcp_stdio_subprocess_initialize_and_tools_list(isolated_hub_env: dict[s
         "list_inbox",
         "pull_gemini_doc",
         "pull_clipboard",
+        "list_sessions",
+        "sync_session",
+        "read_session",
     }
     for tool in tools:
         assert tool["inputSchema"]["type"] == "object"

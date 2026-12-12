@@ -48,8 +48,8 @@ def _cli_subprocess(args: list[str], env_overrides: dict[str, str] | None = None
     )
 
 
-def test_cli_exposes_only_7_subcommands_plus_auth_alias() -> None:
-    for subcmd in ("mcp", "init", "login", "auth", "doctor", "skill", "push", "recall"):
+def test_cli_exposes_only_8_subcommands_plus_auth_alias() -> None:
+    for subcmd in ("mcp", "init", "login", "auth", "doctor", "skill", "push", "recall", "session"):
         with pytest.raises(SystemExit) as exc_info:
             main([subcmd, "--help"])
         assert exc_info.value.code == 0
@@ -271,6 +271,70 @@ def test_cli_push_and_recall_modes(
     # Empty inbox recall
     assert main(["recall", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["recalled"] is False
+
+
+def test_cli_session_list_sync_and_read_by_name_and_id(
+    isolated_hub_env: dict[str, Path],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    HubConfig(
+        language="zh-CN",
+        storage_mode="local_sync",
+        hub_dir=str(isolated_hub_env["hub_dir"]),
+    ).save()
+
+    cid = "b200437b-596b-4937-87b4-e3e21283efa7"
+    agy_dir = isolated_hub_env["agy_dir"]
+    ann_dir = agy_dir / "annotations"
+    ann_dir.mkdir(parents=True, exist_ok=True)
+    (ann_dir / f"{cid}.pbtxt").write_text('title:"法考OCR纠错专项"\n', encoding="utf-8")
+
+    logs_dir = agy_dir / "brain" / cid / ".system_generated" / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    (logs_dir / "transcript.jsonl").write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "source": "USER_EXPLICIT",
+                        "type": "USER_INPUT",
+                        "created_at": "2026-12-12T10:00:00Z",
+                        "content": "<USER_REQUEST>\n请检查民法物权编 OCR 错字\n</USER_REQUEST>",
+                    },
+                    ensure_ascii=False,
+                ),
+                json.dumps(
+                    {
+                        "source": "MODEL",
+                        "type": "PLANNER_RESPONSE",
+                        "created_at": "2026-12-12T10:01:00Z",
+                        "content": "已定位 3 处形近字错误并完成校对。",
+                    },
+                    ensure_ascii=False,
+                ),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    assert main(["session", "list"]) == 0
+    list_out = capsys.readouterr().out
+    assert "b200437b" in list_out
+    assert "法考OCR纠错专项" in list_out
+
+    assert main(["session", "sync", "法考OCR", "--json"]) == 0
+    sync_json = json.loads(capsys.readouterr().out)
+    assert sync_json["short_id"] == "b200437b"
+    assert Path(sync_json["local_md"]).is_file()
+
+    assert main(["session", "read", "b200437b"]) == 0
+    read_out = capsys.readouterr().out
+    assert "请检查民法物权编 OCR 错字" in read_out
+    assert "已定位 3 处形近字错误并完成校对" in read_out
+
+    assert main(["session", "read", "不存在的会话名"]) == 1
+    capsys.readouterr()
 
 
 def test_pyproject_drops_heavy_packages_and_preserves_all_extra() -> None:

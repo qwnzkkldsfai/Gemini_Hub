@@ -358,6 +358,77 @@ def _cmd_skill(ns: object) -> int:
     return 0
 
 
+def _cmd_session(ns: object) -> int:
+    from gemini_hub.mcp_server import GeminiHubMCPHandler
+
+    action = str(getattr(ns, "action", None) or "list").strip().lower()
+    target = str(getattr(ns, "target", None) or "").strip()
+    as_json = bool(getattr(ns, "json", False))
+    handler = GeminiHubMCPHandler()
+
+    try:
+        if action == "list":
+            res = handler.call_tool(
+                "list_sessions",
+                {
+                    "source": getattr(ns, "source", "all") or "all",
+                    "query": target or getattr(ns, "query", "") or "",
+                    "limit": getattr(ns, "limit", 15) or 15,
+                },
+            )
+            if as_json:
+                print(json.dumps(res, indent=2, ensure_ascii=False))
+            else:
+                print(f"=== Sessions ({res['count']}) ===")
+                for item in res["sessions"]:
+                    ws_part = f" [{item['workspace']}]" if item.get("workspace") else ""
+                    print(f"  [{item['short_id']}] ({item['source']}) {item['title']}{ws_part} — {item['updated_at']}")
+            return 0
+
+        if action in ("sync", "push"):
+            res = handler.call_tool(
+                "sync_session",
+                {
+                    "session": target or "latest",
+                    "max_turns": getattr(ns, "turns", 10) or 10,
+                    "also_update_now": not bool(getattr(ns, "no_now", False)),
+                    "title": getattr(ns, "title", "") or "",
+                    "workspace": getattr(ns, "workspace", "") or "",
+                },
+            )
+            if as_json:
+                print(json.dumps(res, indent=2, ensure_ascii=False))
+            else:
+                url_part = f" -> {res['doc_url']}" if res.get("doc_url") else f" -> {res['local_md']}"
+                print(f"Synced session [{res['short_id']}] '{res['title']}' ({res['turn_count']} turns){url_part}")
+            return 0
+
+        if action in ("read", "get"):
+            src_arg = getattr(ns, "source", "auto") or "auto"
+            if src_arg == "all":
+                src_arg = "auto"
+            res = handler.call_tool(
+                "read_session",
+                {
+                    "session": target or "latest",
+                    "source": src_arg,
+                    "max_turns": getattr(ns, "turns", 10) or 10,
+                    "consume_tasks": not bool(getattr(ns, "no_consume", False)),
+                },
+            )
+            if as_json:
+                print(json.dumps(res, indent=2, ensure_ascii=False))
+            else:
+                print(res["content"])
+            return 0
+
+        sys.stderr.write(f"Error: Unknown session action '{action}'. Use list, sync, or read.\n")
+        return 1
+    except Exception as exc:
+        sys.stderr.write(f"Error: {exc}\n")
+        return 1
+
+
 def _main_full(args: list[str]) -> int:
     from gemini_hub import __version__
 
@@ -401,6 +472,20 @@ def _main_full(args: list[str]) -> int:
     p_rec = sub.add_parser("recall", help="Withdraw the latest unread note from inbox")
     p_rec.add_argument("--json", action="store_true")
     p_rec.set_defaults(func=_cmd_recall)
+
+    p_sess = sub.add_parser("session", help="List, sync, or read latest conversations by session name or ID")
+    p_sess.add_argument("action", nargs="?", default="list", choices=["list", "sync", "push", "read", "get"])
+    p_sess.add_argument("target", nargs="?", default="", help="Session name, short ID/UUID, Doc URL, or 'latest'")
+    p_sess.add_argument("--source", "-s", choices=["auto", "all", "antigravity", "gemini"], default="")
+    p_sess.add_argument("--query", "-q", default="")
+    p_sess.add_argument("--limit", "-n", type=int, default=15)
+    p_sess.add_argument("--turns", "-t", type=int, default=10)
+    p_sess.add_argument("--title", default="")
+    p_sess.add_argument("--workspace", "-w", default="")
+    p_sess.add_argument("--no-now", action="store_true")
+    p_sess.add_argument("--no-consume", action="store_true")
+    p_sess.add_argument("--json", action="store_true")
+    p_sess.set_defaults(func=_cmd_session)
 
     parsed = parser.parse_args(args)
     func = getattr(parsed, "func", None)

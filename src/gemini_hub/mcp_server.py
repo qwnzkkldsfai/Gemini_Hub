@@ -21,6 +21,18 @@ from gemini_hub.gdocs_writer import (
     has_tasks_oauth_scope,
 )
 from gemini_hub.platform import get_platform_adapter
+from gemini_hub.sessions import (
+    SessionHubManager,
+    SessionRecord,
+    SessionTurn,
+    extract_session_title_from_task,
+    list_local_antigravity_sessions,
+    make_session_key,
+    make_short_session_id,
+    read_antigravity_transcript,
+    render_session_document,
+    score_session_match,
+)
 from gemini_hub.storage import PureAPIBackend, RegistryManager, create_storage_backend
 from gemini_hub.storage.drive_api_sync import FOLDER_MIME
 from gemini_hub.storage.local_sync import (
@@ -44,7 +56,7 @@ _HUB_TASK_TITLE_RE = re.compile(
     r")(.*)$",
     re.IGNORECASE,
 )
-_TASK_WS_PREFIX_RE = re.compile(r"^\[([^\[\]]+)\]\s*(.*)$")
+_TASK_WS_PREFIX_RE = re.compile(r"^\[([^\[\]]+)\]\s+(?![:：])(.*)$")
 _LOCAL_DOC_SUFFIXES = (".md", ".txt", ".gdoc")
 
 def _tool_spec(name: str, description: str, properties: dict[str, Any], required: list[str] | None = None) -> dict[str, Any]:
@@ -56,8 +68,9 @@ def _tool_spec(name: str, description: str, properties: dict[str, Any], required
 
 MCP_SERVER_INSTRUCTIONS = (
     "Gemini Hub bridges Antigravity and the 4 Gemini endpoints (Web, Mobile App, Desktop, Chrome Sidebar) on the same Google account.\n"
-    "- When the user says '发送到 Gemini Hub' / 'Send to Gemini Hub': call `save_handoff` with `target='whiteboard'` to update the fixed Google Docs 'Now' whiteboard.\n"
-    "- When the user says '从 Gemini Hub 接收' / 'Receive from Gemini Hub': call `list_inbox` with `consume=true` first to receive and auto-clean pending `Hub` notes from Google Tasks and Drive inbox; if `count` is 0, call `get_now_context` to load the latest whiteboard handoff.\n"
+    "- When the user says '发送到 Gemini Hub' / 'Send to Gemini Hub': if they specify a session name/ID (or ask to sync a full session transcript), call `sync_session`; otherwise call `save_handoff` with `target='whiteboard'`.\n"
+    "- When the user says '从 Gemini Hub 接收' / 'Receive from Gemini Hub': if they specify a session name or ID (or ask to read a specific/latest session), call `read_session`; otherwise call `list_inbox` with `consume=true` (falling back to `get_now_context` if `count` is 0).\n"
+    "- To browse available session names and short IDs on both sides, call `list_sessions`.\n"
     "- When the user copied a Gemini reply on the same PC: call `pull_clipboard`."
 )
 
@@ -103,6 +116,37 @@ MCP_TOOLS_SPEC: list[dict[str, Any]] = [
             "max_chars": {"type": "integer", "default": 100000, "description": "Safety character cap (100-500000)."},
             "save_to_inbox": {"type": "boolean", "default": False, "description": "Also queue clipboard content into Gemini Hub inbox."},
             "workspace": {"type": "string", "description": "Optional workspace hint when `save_to_inbox` is true."},
+        },
+    ),
+    _tool_spec(
+        "list_sessions",
+        "List recent conversations across local Antigravity and Gemini Hub (Google Tasks `Hub` sessions, synced `sessions/`, and exported Google Docs) with their session names, short IDs, sources, and timestamps.",
+        {
+            "source": {"type": "string", "enum": ["all", "antigravity", "gemini"], "default": "all", "description": "Filter by side: 'all', 'antigravity', or 'gemini'."},
+            "query": {"type": "string", "description": "Optional session name, project, or ID prefix filter."},
+            "limit": {"type": "integer", "default": 15, "description": "Maximum sessions to return (1-50)."},
+        },
+    ),
+    _tool_spec(
+        "sync_session",
+        "Publish a local Antigravity conversation (specified by session name, session ID/short ID, or 'latest') to Gemini Hub (`GeminiHub/sessions/💬 <Title> [<short_id>]` + optional `Now` whiteboard) so Gemini Web/Mobile/Desktop/Sidebar or another PC can read its latest dialogue.",
+        {
+            "session": {"type": "string", "default": "latest", "description": "Session name/title keyword, conversation UUID/short ID prefix (e.g. 'b200437b'), or 'latest'."},
+            "max_turns": {"type": "integer", "default": 10, "description": "Number of latest user/assistant turns to extract (1-50)."},
+            "also_update_now": {"type": "boolean", "default": True, "description": "Also push a brief pointer summary to the fixed 'Now' whiteboard."},
+            "title": {"type": "string", "description": "Optional custom session title override."},
+            "content": {"type": "string", "description": "Optional explicit session content override instead of local transcript lookup."},
+            "workspace": {"type": "string", "description": "Optional workspace name override."},
+        },
+    ),
+    _tool_spec(
+        "read_session",
+        "Read the latest dialogue/content of a session by session name, session ID/short ID/Doc URL, or 'latest' across Gemini (Google Tasks `Hub` mailbox, synced `sessions/`, exported Google Docs) and local Antigravity conversations.",
+        {
+            "session": {"type": "string", "default": "latest", "description": "Session name/title, short ID/UUID, Google Doc ID/URL, or 'latest'."},
+            "source": {"type": "string", "enum": ["auto", "gemini", "antigravity"], "default": "auto", "description": "Where to look: 'auto' (newest matching across both sides), 'gemini', or 'antigravity'."},
+            "max_turns": {"type": "integer", "default": 10, "description": "Max latest dialogue turns when reading an Antigravity transcript (1-50)."},
+            "consume_tasks": {"type": "boolean", "default": True, "description": "Archive locally and delete matched temporary `Hub` task from Google Tasks after reading."},
         },
     ),
 ]
@@ -235,13 +279,10 @@ def _pull_remote_doc_by_id(file_id: str, *, drive_svc: Any, docs_svc: Any, fallb
     return None
 
 
-def _sync_google_tasks_inbox(
+def _collect_hub_task_entries(
     tasks_svc: Any,
-    backend: Any,
-    *,
-    consume: bool,
-    workspace_paths: list[str] | None,
-) -> list[InboxNote]:
+    workspace_paths: list[str] | None = None,
+) -> list[dict[str, Any]]:
     if tasks_svc is None:
         return []
     try:
@@ -249,7 +290,7 @@ def _sync_google_tasks_inbox(
     except Exception:
         return []
 
-    staged: list[tuple[int, str, str, str, InboxNote]] = []
+    staged: list[dict[str, Any]] = []
     for tl in tlists:
         if not isinstance(tl, dict) or not tl.get("id"):
             continue
@@ -286,6 +327,7 @@ def _sync_google_tasks_inbox(
             ws_m = _TASK_WS_PREFIX_RE.match(clean_title)
             if ws_m:
                 ws_hint, clean_title = ws_m.group(1).strip(), ws_m.group(2).strip()
+            clean_title = clean_title.lstrip(":：-—| ").strip()
 
             part_tag = f" ({part_num}/{part_total})" if (part_num and part_total) else ""
             if clean_title and raw_notes:
@@ -309,27 +351,98 @@ def _sync_google_tasks_inbox(
                 content=body,
             )
             if note.matches_workspaces(workspace_paths):
-                staged.append((part_num, updated_at, tl_id, task_id, note))
+                staged.append(
+                    {
+                        "part_num": part_num,
+                        "updated_at": updated_at,
+                        "tl_id": tl_id,
+                        "task_id": task_id,
+                        "clean_title": clean_title,
+                        "ws_hint": ws_hint,
+                        "note": note,
+                    }
+                )
 
-    staged.sort(key=lambda item: (item[1][:16], item[0], item[1]))
-    results: list[InboxNote] = []
-    for _, _, tl_id, task_id, note in staged:
-        if consume:
+    staged.sort(key=lambda item: (item["updated_at"][:16], item["part_num"], item["updated_at"]))
+    return staged
+
+
+def _archive_and_delete_task_entry(tasks_svc: Any, backend: Any, item: dict[str, Any]) -> None:
+    task_id = item["task_id"]
+    tl_id = item["tl_id"]
+    note: InboxNote = item["note"]
+    try:
+        backend.archive_inbox_dir.mkdir(parents=True, exist_ok=True)
+        safe_tid = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in task_id)[:32]
+        arch_path = backend.archive_inbox_dir / f"gtask_{safe_tid}.md"
+        atomic_write_text(arch_path, serialize_inbox_note(note))
+    except Exception:
+        pass
+    try:
+        tasks_svc.tasks().delete(tasklist=tl_id, task=task_id).execute()
+    except Exception:
+        try:
+            tasks_svc.tasks().patch(tasklist=tl_id, task=task_id, body={"status": "completed"}).execute()
+        except Exception:
+            pass
+
+
+def _group_task_entries_by_session(staged: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    groups: dict[str, dict[str, Any]] = {}
+    for item in staged:
+        sess_title, explicit_short = extract_session_title_from_task(item["clean_title"])
+        skey = make_session_key("gemini_tasks", explicit_short or sess_title, sess_title)
+        short_id = explicit_short or make_short_session_id(sess_title if sess_title != "Gemini Session" else item["task_id"])
+        grp = groups.get(skey)
+        if grp is None:
+            groups[skey] = {
+                "session_key": skey,
+                "session_id": f"gtask_{item['task_id']}",
+                "short_id": short_id,
+                "title": sess_title,
+                "workspace": item["ws_hint"],
+                "updated_at": item["updated_at"],
+                "items": [item],
+            }
+        else:
+            grp["items"].append(item)
+            if item["updated_at"] > grp["updated_at"]:
+                grp["updated_at"] = item["updated_at"]
+    return list(groups.values())
+
+
+def _sync_google_tasks_inbox(
+    tasks_svc: Any,
+    backend: Any,
+    *,
+    consume: bool,
+    workspace_paths: list[str] | None,
+    lang: str = "en",
+) -> list[InboxNote]:
+    staged = _collect_hub_task_entries(tasks_svc, workspace_paths=workspace_paths)
+    if not staged:
+        return []
+
+    if consume:
+        mgr = SessionHubManager(backend, lang=lang)
+        for grp in _group_task_entries_by_session(staged):
+            combined_body = "\n\n".join(it["note"].content for it in grp["items"])
             try:
-                backend.archive_inbox_dir.mkdir(parents=True, exist_ok=True)
-                safe_tid = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in task_id)[:32]
-                arch_path = backend.archive_inbox_dir / f"gtask_{safe_tid}.md"
-                atomic_write_text(arch_path, serialize_inbox_note(note))
+                mgr.persist_inbox_task_session(
+                    task_id=grp["items"][-1]["task_id"],
+                    clean_title=grp["title"],
+                    body=combined_body,
+                    updated_at=grp["updated_at"],
+                    workspace_hint=grp["workspace"],
+                )
             except Exception:
                 pass
-            try:
-                tasks_svc.tasks().delete(tasklist=tl_id, task=task_id).execute()
-            except Exception:
-                try:
-                    tasks_svc.tasks().patch(tasklist=tl_id, task=task_id, body={"status": "completed"}).execute()
-                except Exception:
-                    pass
-        results.append(note)
+
+    results: list[InboxNote] = []
+    for item in staged:
+        if consume:
+            _archive_and_delete_task_entry(tasks_svc, backend, item)
+        results.append(item["note"])
     return results
 
 
@@ -419,7 +532,7 @@ class GeminiHubMCPHandler:
             ws = str(args.get("workspace") or "").strip()
             ws_list = [ws] if ws else None
             tasks_svc = self._load_tasks_service(cfg)
-            task_notes = _sync_google_tasks_inbox(tasks_svc, backend, consume=consume, workspace_paths=ws_list)
+            task_notes = _sync_google_tasks_inbox(tasks_svc, backend, consume=consume, workspace_paths=ws_list, lang=cfg.language)
             drive_notes = backend.consume_unread_notes(workspace_paths=ws_list) if consume else backend.list_unread_notes(workspace_paths=ws_list)
             notes = [*task_notes, *drive_notes]
             items = [
@@ -451,7 +564,461 @@ class GeminiHubMCPHandler:
                 saved_id = saved_note.note_id
             return {"empty": False, "chars": len(raw_clip), "truncated": truncated, "content": content, "saved_note_id": saved_id}
 
+        if name == "list_sessions":
+            return self._list_sessions(args=args, cfg=cfg, backend=backend, drive_svc=drive_svc, docs_svc=docs_svc)
+
+        if name == "sync_session":
+            return self._sync_session(args=args, cfg=cfg, backend=backend, drive_svc=drive_svc, docs_svc=docs_svc)
+
+        if name == "read_session":
+            return self._read_session(args=args, cfg=cfg, backend=backend, drive_svc=drive_svc, docs_svc=docs_svc)
+
         raise ValueError(f"Unknown MCP tool: {name}")
+
+    def _session_mgr(self, cfg: HubConfig, backend: Any, drive_svc: Any, docs_svc: Any) -> SessionHubManager:
+        return SessionHubManager(
+            backend,
+            drive_service=drive_svc,
+            docs_service=docs_svc,
+            lang=cfg.language,
+            device_name=cfg.device_name,
+            rolling_window_size=cfg.rolling_window_size,
+        )
+
+    def _list_sessions(self, *, args: dict[str, Any], cfg: HubConfig, backend: Any, drive_svc: Any, docs_svc: Any) -> dict[str, Any]:
+        source = str(args.get("source") or "all").strip().lower()
+        if source not in ("all", "antigravity", "gemini"):
+            source = "all"
+        query = str(args.get("query") or "").strip()
+        try:
+            limit = max(1, min(int(args.get("limit", 15) or 15), 50))
+        except (TypeError, ValueError):
+            limit = 15
+
+        reg = _try_sync_registry(backend, drive_svc)
+        mgr = self._session_mgr(cfg, backend, drive_svc, docs_svc)
+        scored: list[tuple[int, str, dict[str, Any]]] = []
+        seen_ids: set[str] = set()
+
+        if source in ("all", "antigravity"):
+            for loc in list_local_antigravity_sessions(include_subagents=False):
+                sc = score_session_match(
+                    query,
+                    session_id=loc["session_id"],
+                    short_id=loc["short_id"],
+                    title=loc["title"],
+                    workspace=loc.get("workspace", ""),
+                    project=loc.get("project", ""),
+                )
+                if sc > 0:
+                    seen_ids.add(loc["session_id"])
+                    reg_entry = reg.sessions.get(make_session_key("antigravity", loc["session_id"]))
+                    url = format_google_doc_url(reg_entry["doc_id"]) if (reg_entry and reg_entry.get("doc_id")) else ""
+                    scored.append(
+                        (
+                            sc,
+                            loc["updated_at"],
+                            {
+                                "session_id": loc["session_id"],
+                                "short_id": loc["short_id"],
+                                "title": loc["title"],
+                                "source": "antigravity",
+                                "workspace": loc.get("workspace", ""),
+                                "updated_at": loc["updated_at"],
+                                "url": url,
+                            },
+                        )
+                    )
+
+        if source in ("all", "gemini"):
+            tasks_svc = self._load_tasks_service(cfg)
+            for grp in _group_task_entries_by_session(_collect_hub_task_entries(tasks_svc)):
+                sc = score_session_match(
+                    query,
+                    session_id=grp["session_id"],
+                    short_id=grp["short_id"],
+                    title=grp["title"],
+                    workspace=grp["workspace"],
+                )
+                if sc > 0:
+                    seen_ids.add(grp["session_id"])
+                    scored.append(
+                        (
+                            sc,
+                            grp["updated_at"],
+                            {
+                                "session_id": grp["session_id"],
+                                "short_id": grp["short_id"],
+                                "title": grp["title"],
+                                "source": "gemini_tasks",
+                                "workspace": grp["workspace"],
+                                "updated_at": grp["updated_at"],
+                                "url": "",
+                            },
+                        )
+                    )
+
+        for rec in mgr.load_saved_hub_sessions():
+            if source == "antigravity" and rec.source != "antigravity":
+                continue
+            if source == "gemini" and rec.source == "antigravity":
+                continue
+            if rec.session_id in seen_ids:
+                continue
+            sc = score_session_match(
+                query,
+                session_id=rec.session_id,
+                short_id=rec.short_id,
+                title=rec.title,
+                workspace=rec.workspace,
+            )
+            if sc > 0:
+                seen_ids.add(rec.session_id)
+                scored.append((sc, rec.updated_at, rec.to_summary_item()))
+
+        if source in ("all", "gemini") and drive_svc is not None:
+            known_doc_ids = {
+                *( [reg.now_doc_id] if reg.now_doc_id else [] ),
+                *(v.get("doc_id", "") for v in reg.projects.values()),
+                *(v.get("doc_id", "") for v in reg.sessions.values()),
+            }
+            try:
+                resp = drive_svc.files().list(
+                    q="trashed = false",
+                    spaces="drive",
+                    orderBy="modifiedTime desc",
+                    fields="files(id, name, mimeType, modifiedTime, webViewLink)",
+                    pageSize=30,
+                ).execute()
+                for fobj in resp.get("files", []):
+                    fid = str(fobj.get("id") or "")
+                    fname = str(fobj.get("name") or "")
+                    mime = str(fobj.get("mimeType") or "")
+                    if not fid or not fname or fid in known_doc_ids or fid in seen_ids or mime != GDOC_MIME:
+                        continue
+                    short_id = make_short_session_id(fid)
+                    sc = score_session_match(query, session_id=fid, short_id=short_id, title=fname)
+                    if sc > 0:
+                        seen_ids.add(fid)
+                        upd = str(fobj.get("modifiedTime") or utc_now_iso())
+                        scored.append(
+                            (
+                                sc,
+                                upd,
+                                {
+                                    "session_id": fid,
+                                    "short_id": short_id,
+                                    "title": fname,
+                                    "source": "gemini_doc",
+                                    "workspace": "",
+                                    "updated_at": upd,
+                                    "url": str(fobj.get("webViewLink") or format_google_doc_url(fid)),
+                                },
+                            )
+                        )
+            except Exception:
+                pass
+
+        scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        sessions_out = [item[2] for item in scored[:limit]]
+        return {"count": len(sessions_out), "source": source, "sessions": sessions_out}
+
+    def _sync_session(self, *, args: dict[str, Any], cfg: HubConfig, backend: Any, drive_svc: Any, docs_svc: Any) -> dict[str, Any]:
+        session_q = str(args.get("session") or "latest").strip() or "latest"
+        override_title = str(args.get("title") or "").strip()
+        override_content = str(args.get("content") or "").strip()
+        override_ws = str(args.get("workspace") or "").strip()
+        also_update_now = bool(args.get("also_update_now", True))
+        try:
+            max_turns = max(1, min(int(args.get("max_turns", 10) or 10), 50))
+        except (TypeError, ValueError):
+            max_turns = 10
+
+        _try_sync_registry(backend, drive_svc)
+        mgr = self._session_mgr(cfg, backend, drive_svc, docs_svc)
+
+        if override_content:
+            title_val = override_title or (session_q if session_q.lower() not in ("latest", "最新", "current") else "Manual Session")
+            short_id = make_short_session_id(title_val)
+            skey = make_session_key("antigravity", short_id, title_val)
+            rec = SessionRecord(
+                session_key=skey,
+                session_id=short_id,
+                short_id=short_id,
+                title=title_val,
+                source="antigravity",
+                workspace=override_ws,
+                updated_at=utc_now_iso(),
+                device_name=cfg.device_name,
+                turns=[SessionTurn(role="summary", content=override_content, timestamp=utc_now_iso())],
+                content=override_content,
+            )
+            res = mgr.publish_session(rec, also_update_now=also_update_now)
+            _try_sync_registry(backend, drive_svc)
+            return res
+
+        is_wildcard = session_q.lower() in ("latest", "最新", "最新会话", "recent", "current")
+        candidates = list_local_antigravity_sessions(include_subagents=not is_wildcard)
+        ranked: list[tuple[int, str, dict[str, Any]]] = []
+        for loc in candidates:
+            sc = score_session_match(
+                session_q,
+                session_id=loc["session_id"],
+                short_id=loc["short_id"],
+                title=loc["title"],
+                workspace=loc.get("workspace", ""),
+                project=loc.get("project", ""),
+            )
+            if sc > 0:
+                ranked.append((sc, loc["updated_at"], loc))
+
+        if not ranked:
+            raise FileNotFoundError(
+                f"No local Antigravity conversation matched '{session_q}'. Call `list_sessions` to check session names and IDs."
+            )
+
+        ranked.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        winner = ranked[0][2]
+        turns, _ = read_antigravity_transcript(winner["session_id"], max_turns=max_turns)
+        skey = make_session_key("antigravity", winner["session_id"], winner["title"])
+        rec = SessionRecord(
+            session_key=skey,
+            session_id=winner["session_id"],
+            short_id=winner["short_id"],
+            title=override_title or winner["title"],
+            source="antigravity",
+            workspace=override_ws or winner.get("workspace", ""),
+            updated_at=winner["updated_at"],
+            device_name=cfg.device_name,
+            turns=turns,
+        )
+        res = mgr.publish_session(rec, also_update_now=also_update_now)
+        _try_sync_registry(backend, drive_svc)
+        return res
+
+    def _read_session(self, *, args: dict[str, Any], cfg: HubConfig, backend: Any, drive_svc: Any, docs_svc: Any) -> dict[str, Any]:
+        raw_q = str(args.get("session") or "latest").strip() or "latest"
+        source = str(args.get("source") or "auto").strip().lower()
+        if source not in ("auto", "gemini", "antigravity"):
+            source = "auto"
+        consume_tasks = bool(args.get("consume_tasks", True))
+        try:
+            max_turns = max(1, min(int(args.get("max_turns", 10) or 10), 50))
+        except (TypeError, ValueError):
+            max_turns = 10
+
+        url_doc_id = extract_drive_id_from_url(raw_q)
+        query = url_doc_id or raw_q
+        is_wildcard = query.lower() in ("latest", "最新", "最新会话", "recent", "current")
+
+        reg = _try_sync_registry(backend, drive_svc)
+        mgr = self._session_mgr(cfg, backend, drive_svc, docs_svc)
+        candidates: list[tuple[int, str, str, Any]] = []
+
+        if source in ("auto", "gemini"):
+            tasks_svc = self._load_tasks_service(cfg)
+            for grp in _group_task_entries_by_session(_collect_hub_task_entries(tasks_svc)):
+                sc = score_session_match(
+                    query,
+                    session_id=grp["session_id"],
+                    short_id=grp["short_id"],
+                    title=grp["title"],
+                    workspace=grp["workspace"],
+                )
+                # Also match raw Google Task ID without `gtask_` prefix
+                if sc == 0:
+                    for it in grp["items"]:
+                        if query.lower() == it["task_id"].lower():
+                            sc = 5
+                            break
+                if sc > 0:
+                    candidates.append((sc, grp["updated_at"], "live_task", (tasks_svc, grp)))
+
+            for rec in mgr.load_saved_hub_sessions():
+                if source == "gemini" and rec.source == "antigravity":
+                    continue
+                sc = score_session_match(
+                    query,
+                    session_id=rec.session_id,
+                    short_id=rec.short_id,
+                    title=rec.title,
+                    workspace=rec.workspace,
+                )
+                if sc == 0 and rec.doc_id and query == rec.doc_id:
+                    sc = 5
+                if sc > 0:
+                    candidates.append((sc, rec.updated_at, "saved_hub", rec))
+
+            if drive_svc is not None:
+                if url_doc_id and not any(c[0] == 5 for c in candidates):
+                    pulled_url_doc = _pull_remote_doc_by_id(url_doc_id, drive_svc=drive_svc, docs_svc=docs_svc)
+                    if pulled_url_doc is not None:
+                        candidates.append((5, utc_now_iso(), "pulled_doc", pulled_url_doc))
+                else:
+                    known_doc_ids = {
+                        *( [reg.now_doc_id] if reg.now_doc_id else [] ),
+                        *(v.get("doc_id", "") for v in reg.projects.values()),
+                        *(v.get("doc_id", "") for v in reg.sessions.values()),
+                    }
+                    try:
+                        resp = drive_svc.files().list(
+                            q="trashed = false",
+                            spaces="drive",
+                            orderBy="modifiedTime desc",
+                            fields="files(id, name, mimeType, modifiedTime, webViewLink)",
+                            pageSize=30,
+                        ).execute()
+                        for fobj in resp.get("files", []):
+                            fid = str(fobj.get("id") or "")
+                            fname = str(fobj.get("name") or "")
+                            mime = str(fobj.get("mimeType") or "")
+                            if not fid or not fname or fid in known_doc_ids or mime != GDOC_MIME:
+                                continue
+                            sh_id = make_short_session_id(fid)
+                            sc = score_session_match(query, session_id=fid, short_id=sh_id, title=fname)
+                            if sc > 0:
+                                candidates.append((sc, str(fobj.get("modifiedTime") or ""), "drive_doc", fobj))
+                    except Exception:
+                        pass
+
+        if source in ("auto", "antigravity"):
+            for loc in list_local_antigravity_sessions(include_subagents=not is_wildcard):
+                sc = score_session_match(
+                    query,
+                    session_id=loc["session_id"],
+                    short_id=loc["short_id"],
+                    title=loc["title"],
+                    workspace=loc.get("workspace", ""),
+                    project=loc.get("project", ""),
+                )
+                if sc > 0:
+                    candidates.append((sc, loc["updated_at"], "local_agy", loc))
+
+        if not candidates:
+            raise FileNotFoundError(
+                f"No session matched '{raw_q}' (source='{source}'). Call `list_sessions` to view available session names and IDs."
+            )
+
+        candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        _, _, win_kind, win_payload = candidates[0]
+
+        other_matches: list[dict[str, str]] = []
+        seen_other: set[str] = set()
+
+        def _record_winner_id(sid: str) -> None:
+            seen_other.add(sid)
+
+        if win_kind == "live_task":
+            tasks_svc_ref, grp = win_payload
+            _record_winner_id(grp["session_id"])
+            combined_body = "\n\n".join(it["note"].content for it in grp["items"])
+            persisted = mgr.persist_inbox_task_session(
+                task_id=grp["items"][-1]["task_id"],
+                clean_title=grp["title"],
+                body=combined_body,
+                updated_at=grp["updated_at"],
+                workspace_hint=grp["workspace"],
+            )
+            if consume_tasks:
+                for it in grp["items"]:
+                    _archive_and_delete_task_entry(tasks_svc_ref, backend, it)
+            result = persisted.to_dict()
+            result["consumed_tasks"] = len(grp["items"]) if consume_tasks else 0
+
+        elif win_kind == "saved_hub":
+            rec: SessionRecord = win_payload
+            _record_winner_id(rec.session_id)
+            if not rec.content.strip() and not rec.turns and rec.doc_id:
+                fetched = mgr.fetch_remote_session_body(rec.doc_id, fallback_title=rec.title)
+                if fetched is not None:
+                    fetched.session_key = rec.session_key
+                    fetched.session_id = rec.session_id or fetched.session_id
+                    fetched.short_id = rec.short_id or fetched.short_id
+                    fetched.workspace = rec.workspace or fetched.workspace
+                    rec = fetched
+            result = rec.to_dict()
+
+        elif win_kind == "local_agy":
+            loc = win_payload
+            _record_winner_id(loc["session_id"])
+            turns, _ = read_antigravity_transcript(loc["session_id"], max_turns=max_turns)
+            rec = SessionRecord(
+                session_key=make_session_key("antigravity", loc["session_id"], loc["title"]),
+                session_id=loc["session_id"],
+                short_id=loc["short_id"],
+                title=loc["title"],
+                source="antigravity",
+                workspace=loc.get("workspace", ""),
+                updated_at=loc["updated_at"],
+                device_name=cfg.device_name,
+                turns=turns,
+            )
+            rendered, _ = render_session_document(rec, lang=cfg.language)
+            rec.content = rendered
+            result = rec.to_dict()
+
+        elif win_kind == "pulled_doc":
+            pdoc = win_payload
+            did = str(pdoc.get("doc_id") or url_doc_id or "")
+            _record_winner_id(did)
+            sh_id = make_short_session_id(did)
+            body = str(pdoc.get("content") or "")
+            result = SessionRecord(
+                session_key=make_session_key("gemini_doc", did, str(pdoc.get("title") or did)),
+                session_id=did,
+                short_id=sh_id,
+                title=str(pdoc.get("title") or did),
+                source="gemini_doc",
+                updated_at=utc_now_iso(),
+                doc_id=did,
+                doc_url=str(pdoc.get("url") or format_google_doc_url(did)),
+                turns=[SessionTurn(role="summary", content=body)],
+                content=body,
+            ).to_dict()
+
+        else:
+            fobj = win_payload
+            fid = str(fobj.get("id") or "")
+            _record_winner_id(fid)
+            fname = str(fobj.get("name") or fid)
+            pulled = _pull_remote_doc_by_id(fid, drive_svc=drive_svc, docs_svc=docs_svc, fallback_title=fname)
+            body = str(pulled.get("content") or "") if pulled else ""
+            upd = str(fobj.get("modifiedTime") or utc_now_iso())
+            result = SessionRecord(
+                session_key=make_session_key("gemini_doc", fid, fname),
+                session_id=fid,
+                short_id=make_short_session_id(fid),
+                title=fname,
+                source="gemini_doc",
+                updated_at=upd,
+                doc_id=fid,
+                doc_url=str(fobj.get("webViewLink") or format_google_doc_url(fid)),
+                turns=[SessionTurn(role="summary", content=body, timestamp=upd)] if body else [],
+                content=body,
+            ).to_dict()
+
+        for _, cand_upd, cand_kind, cand_obj in candidates[1:]:
+            if len(other_matches) >= 5:
+                break
+            if cand_kind == "live_task":
+                _, cgrp = cand_obj
+                cid, csh, ctitle, csrc = cgrp["session_id"], cgrp["short_id"], cgrp["title"], "gemini_tasks"
+            elif cand_kind == "saved_hub":
+                cid, csh, ctitle, csrc = cand_obj.session_id, cand_obj.short_id, cand_obj.title, cand_obj.source
+            elif cand_kind == "local_agy":
+                cid, csh, ctitle, csrc = cand_obj["session_id"], cand_obj["short_id"], cand_obj["title"], "antigravity"
+            elif cand_kind == "pulled_doc":
+                cid = str(cand_obj.get("doc_id") or "")
+                csh, ctitle, csrc = make_short_session_id(cid), str(cand_obj.get("title") or cid), "gemini_doc"
+            else:
+                cid = str(cand_obj.get("id") or "")
+                csh, ctitle, csrc = make_short_session_id(cid), str(cand_obj.get("name") or cid), "gemini_doc"
+            if cid and cid not in seen_other:
+                seen_other.add(cid)
+                other_matches.append({"session_id": cid, "short_id": csh, "title": ctitle, "source": csrc, "updated_at": cand_upd})
+
+        result["other_matches"] = other_matches
+        return result
 
     def _pull_doc(self, *, args: dict[str, Any], backend: Any, drive_svc: Any, docs_svc: Any) -> dict[str, Any]:
         raw_ref = str(args.get("doc_url_or_id") or args.get("url") or args.get("doc_id") or args.get("id") or args.get("path") or "").strip()

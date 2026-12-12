@@ -33,6 +33,7 @@ class HubRegistry:
     archive_folder_id: str | None = None
     state_folder_id: str | None = None
     projects: dict[str, dict[str, str]] = field(default_factory=dict)
+    sessions: dict[str, dict[str, str]] = field(default_factory=dict)
 
     @property
     def now_doc_url(self) -> str | None:
@@ -49,6 +50,38 @@ class HubRegistry:
         self.updated_at = now
         return key
 
+    def get_session_doc_id(self, session_key: str) -> str | None:
+        entry = self.sessions.get(session_key.strip())
+        return entry.get("doc_id") if isinstance(entry, dict) else None
+
+    def set_session_doc(
+        self,
+        session_key: str,
+        doc_id: str,
+        title: str,
+        *,
+        session_id: str = "",
+        short_id: str = "",
+        source: str = "",
+        workspace: str = "",
+        device_name: str = "",
+        updated_at: str = "",
+    ) -> str:
+        key = session_key.strip()
+        stamp = updated_at or utc_now_iso()
+        self.sessions[key] = {
+            "doc_id": doc_id,
+            "title": title,
+            "session_id": session_id,
+            "short_id": short_id,
+            "source": source,
+            "workspace": workspace,
+            "updated_at": stamp,
+            "last_device": device_name,
+        }
+        self.updated_at = utc_now_iso()
+        return key
+
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
@@ -58,6 +91,12 @@ class HubRegistry:
         projects = {
             str(k): {str(ik): str(iv) for ik, iv in v.items() if iv is not None}
             for k, v in (projects_raw.items() if isinstance(projects_raw, dict) else ())
+            if isinstance(v, dict) and v.get("doc_id")
+        }
+        sessions_raw = raw.get("sessions")
+        sessions = {
+            str(k): {str(ik): str(iv) for ik, iv in v.items() if iv is not None}
+            for k, v in (sessions_raw.items() if isinstance(sessions_raw, dict) else ())
             if isinstance(v, dict) and v.get("doc_id")
         }
         return cls(
@@ -70,6 +109,7 @@ class HubRegistry:
             archive_folder_id=raw.get("archive_folder_id") or None,
             state_folder_id=raw.get("state_folder_id") or None,
             projects=projects,
+            sessions=sessions,
         )
 
     def merge_from(self, other: HubRegistry) -> None:
@@ -87,6 +127,14 @@ class HubRegistry:
                 merged = dict(other_entry)
                 merged["doc_id"] = cur_entry.get("doc_id") or other_entry["doc_id"]
                 self.projects[proj_key] = merged
+        for sess_key, other_sess in other.sessions.items():
+            cur_sess = self.sessions.get(sess_key)
+            if cur_sess is None or (not cur_sess.get("doc_id") and other_sess.get("doc_id")):
+                self.sessions[sess_key] = dict(other_sess)
+            elif other_sess.get("updated_at", "") > cur_sess.get("updated_at", ""):
+                merged_s = dict(other_sess)
+                merged_s["doc_id"] = cur_sess.get("doc_id") or other_sess["doc_id"]
+                self.sessions[sess_key] = merged_s
 
 
 class RegistryManager:
