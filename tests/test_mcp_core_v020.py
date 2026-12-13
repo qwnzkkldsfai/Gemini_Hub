@@ -1175,3 +1175,115 @@ def test_gemini_tasks_docs_and_cross_machine_bidirectional_session_read_by_name_
     assert "善意取得" in pulled_on_b["content"]
 
 
+def test_windowless_auto_sync_stop_hook_flags_subagent_skip_and_single_flight_lock(
+    isolated_hub_env: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gemini_hub.auto_sync import (
+        WINDOWS_CREATE_NEW_PROCESS_GROUP,
+        WINDOWS_CREATE_NO_WINDOW,
+        _maybe_spawn_cloud_worker,
+        backfill_recent_sessions,
+        build_windowless_popen_kwargs,
+        handle_stop_hook_payload,
+    )
+
+    # 1. Verify Windows creationflags NEVER include conflicting DETACHED_PROCESS (0x08) -> zero console popup!
+    win_kwargs = build_windowless_popen_kwargs("win32")
+    assert win_kwargs["creationflags"] == (WINDOWS_CREATE_NO_WINDOW | WINDOWS_CREATE_NEW_PROCESS_GROUP)
+    assert (win_kwargs["creationflags"] & 0x00000008) == 0
+
+    _, cid_newer = _seed_mock_antigravity_store(isolated_hub_env["agy_dir"])
+    hub_dir = isolated_hub_env["hub_dir"]
+    HubConfig(language="zh-CN", storage_mode="local_sync", hub_dir=str(hub_dir)).save()
+
+    # 2. Subagent Stop hook event MUST be ignored (no session file created)
+    sub_out = handle_stop_hook_payload(
+        {"conversationId": "deadbeef-1111-2222-3333-444455556666", "fullyIdle": True},
+        spawn_cloud=False,
+    )
+    assert sub_out == {"decision": "allow"}
+    assert not (hub_dir / "sessions").exists() or not list((hub_dir / "sessions").glob("*deadbeef*"))
+
+    # 3. Top-level Stop hook writes both `sessions/💬 ... [b200437b].md` AND `⚡ 刚刚 (Gemini Hub Now).md`
+    top_out = handle_stop_hook_payload({"conversationId": cid_newer, "fullyIdle": True}, spawn_cloud=False)
+    assert top_out == {"decision": "allow"}
+    sess_files = list((hub_dir / "sessions").glob("*[[]b200437b[]].md"))
+    assert len(sess_files) == 1
+    assert "善意取得" in sess_files[0].read_text(encoding="utf-8")
+    assert (hub_dir / "⚡ 刚刚 (Gemini Hub Now).md").is_file()
+
+    # 4. Backfill populates older missing top-level conversations idempotently
+    bf_count = backfill_recent_sessions(limit=5)
+    assert bf_count >= 1
+    assert len(list((hub_dir / "sessions").glob("*.md"))) == 2
+
+    # 5. Single-flight lock prevents duplicate background worker spawning when an active lock (<25s) exists
+    spawned_calls: list[list[str]] = []
+    monkeypatch.setattr(
+        "gemini_hub.auto_sync.subprocess.Popen",
+        lambda cmd, **kw: spawned_calls.append(list(cmd)),
+    )
+    state_dir = hub_dir / "state"
+    assert _maybe_spawn_cloud_worker(cid_newer, state_dir) is True
+    assert len(spawned_calls) == 1
+
+    import time
+
+    (state_dir / "auto_sync.lock").write_text(json.dumps({"pid": 99999, "ts": time.time()}), encoding="utf-8")
+    assert _maybe_spawn_cloud_worker("6e830781-2d1c-48af-b0ec-3518cc9d235e", state_dir) is False
+    assert len(spawned_calls) == 1
+    assert (state_dir / "auto_sync_pending.txt").read_text(encoding="utf-8") == "6e830781-2d1c-48af-b0ec-3518cc9d235e"
+
+
+def test_zero_send_gemini_web_browser_fetch_directive_and_cache_roundtrip(
+    isolated_hub_env: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hub_dir = isolated_hub_env["hub_dir"]
+    cfg = HubConfig(language="zh-CN", storage_mode="local_sync", hub_dir=str(hub_dir))
+    cfg.save()
+    monkeypatch.setattr("gemini_hub.mcp_server.build_google_services", lambda c, interactive=False: (None, None))
+    monkeypatch.setattr("gemini_hub.mcp_server.build_tasks_service", lambda c: None)
+
+    mcp = GeminiHubMCPHandler(config=cfg)
+
+    # 1. Unsynced topic returns `requires_browser_fetch: True` pointing to https://gemini.google.com/app
+    miss = mcp.call_tool("read_session", {"session": "合同法违约金调整", "source": "gemini"})
+    assert miss["found"] is False
+    assert miss["requires_browser_fetch"] is True
+    assert miss["target_url"] == "https://gemini.google.com/app"
+
+    # 2. Direct Gemini Web URL returns exact chat URL & chat_id for 1-jump browser extraction
+    url_dir = mcp.call_tool("read_session", {"session": "https://gemini.google.com/u/0/app/9f8e7d6c5b4a"})
+    assert url_dir["found"] is False
+    assert url_dir["requires_browser_fetch"] is True
+    assert url_dir["chat_id"] == "9f8e7d6c5b4a"
+    assert url_dir["target_url"] == "https://gemini.google.com/app/9f8e7d6c5b4a"
+
+    # 3. Once browser subagent caches the extracted Gemini chat via `sync_session`, future reads hit local cache in <5ms
+    cached = mcp.call_tool(
+        "sync_session",
+        {
+            "session": "https://gemini.google.com/app/9f8e7d6c5b4a",
+            "title": "合同法违约金调整标准",
+            "source": "gemini_web",
+            "content": "用户：违约金过高怎么调？\nGemini：一般以实际损失的 130% 为上限综合衡量。",
+            "also_update_now": False,
+        },
+    )
+    assert cached["source"] == "gemini_web"
+
+    hit_by_topic = mcp.call_tool("read_session", {"session": "违约金调整"})
+    assert hit_by_topic["title"] == "合同法违约金调整标准"
+    assert "130%" in hit_by_topic["content"]
+
+    # 4. Requesting `refresh_from_browser=True` re-triggers live browser fetch while attaching cached fallback
+    live_refresh = mcp.call_tool(
+        "read_session",
+        {"session": "违约金调整", "source": "gemini", "refresh_from_browser": True},
+    )
+    assert live_refresh["requires_browser_fetch"] is True
+    assert live_refresh["cached_session"]["title"] == "合同法违约金调整标准"
+
+

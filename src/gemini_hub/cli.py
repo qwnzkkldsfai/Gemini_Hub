@@ -198,10 +198,12 @@ def _cmd_login(ns: object) -> int:
 
 
 def _cmd_doctor(ns: object) -> int:
+    from gemini_hub.auto_sync import AUTO_SYNC_HOOK_NAME
     from gemini_hub.config import (
         HubConfig,
         get_antigravity_hooks_path,
         get_antigravity_mcp_config_path,
+        get_antigravity_skills_dir,
     )
     from gemini_hub.gdocs_writer import has_tasks_oauth_scope
     from gemini_hub.i18n import t
@@ -226,11 +228,17 @@ def _cmd_doctor(ns: object) -> int:
         except ValueError:
             pass
     hooks_clean = True
+    auto_sync_ok = False
     if hooks_path.is_file():
         try:
-            hooks_clean = not remove_legacy_hook_data(load_strict_json_object(hooks_path))[1]
+            hooks_obj = load_strict_json_object(hooks_path)
+            hooks_clean = not remove_legacy_hook_data(hooks_obj)[1]
+            auto_entry = hooks_obj.get(AUTO_SYNC_HOOK_NAME)
+            auto_sync_ok = isinstance(auto_entry, dict) and auto_entry.get("enabled", True) is not False
         except ValueError:
             hooks_clean = False
+    skill_path = get_antigravity_skills_dir() / "gemini-hub" / "SKILL.md"
+    skill_ok = skill_path.is_file()
 
     wayland = " (Wayland)" if adapter.is_wayland() else ""
     checks = [
@@ -238,6 +246,7 @@ def _cmd_doctor(ns: object) -> int:
         {"name": "whiteboard_and_oauth", "ok": is_local or has_token, "detail": f"local_drive_md={'enabled' if is_local else 'no'}, oauth_token={has_token}, tasks_oauth={tasks_ok}, gdoc_id={reg.now_doc_id or 'on_demand'}"},
         {"name": "mcp_config", "ok": mcp_ok, "detail": str(mcp_path)},
         {"name": "legacy_hooks_clean", "ok": hooks_clean, "detail": str(hooks_path)},
+        {"name": "zero_send_auto_sync", "ok": auto_sync_ok and skill_ok, "detail": f"auto_sync_hook={auto_sync_ok}, global_skill={skill_ok}"},
         {"name": "platform_adapter", "ok": True, "detail": f"os={adapter.name}{wayland}, drive_mounts={len(adapter.detect_google_drive_paths())}"},
     ]
     if getattr(ns, "json", False):
@@ -250,6 +259,11 @@ def _cmd_doctor(ns: object) -> int:
 
 
 def _cmd_init(ns: object) -> int:
+    from gemini_hub.auto_sync import (
+        backfill_recent_sessions,
+        install_global_antigravity_skill,
+        merge_auto_sync_hook_data,
+    )
     from gemini_hub.config import (
         HubConfig,
         get_antigravity_hooks_path,
@@ -309,15 +323,19 @@ def _cmd_init(ns: object) -> int:
     atomic_write_text(mcp_path, json.dumps(merged_mcp, indent=2, ensure_ascii=False) + "\n")
     print(f"  [2/3] MCP server registered -> {mcp_path}")
 
-    if existing_hooks is not None:
-        cleaned_hooks, removed = remove_legacy_hook_data(existing_hooks)
-        if removed:
-            atomic_write_text(hooks_path, json.dumps(cleaned_hooks, indent=2, ensure_ascii=False) + "\n")
-            print(f"  [3/3] Cleaned legacy gemini-hub-sync hook -> {hooks_path}")
-        else:
-            print(f"  [3/3] Hooks verified clean -> {hooks_path}")
-    else:
-        print("  [3/3] Zero background hooks required (on-demand MCP active)")
+    enable_auto = not bool(getattr(ns, "no_auto_sync", False))
+    merged_hooks = merge_auto_sync_hook_data(
+        existing_hooks or {},
+        getattr(ns, "executable", None),
+        enable_auto_sync=enable_auto,
+    )
+    atomic_write_text(hooks_path, json.dumps(merged_hooks, indent=2, ensure_ascii=False) + "\n")
+    skill_file = install_global_antigravity_skill()
+    try:
+        backfilled = backfill_recent_sessions(limit=8)
+    except Exception:
+        backfilled = 0
+    print(f"  [3/3] Windowless auto-sync & direct-read skill active -> {hooks_path}, {skill_file} (backfilled={backfilled})")
 
     reg = RegistryManager(backend.state_dir).load()
     if not getattr(ns, "skip_auth", False) and cfg.credentials_path.is_file():
@@ -416,6 +434,12 @@ def _cmd_session(ns: object) -> int:
                     "consume_tasks": not bool(getattr(ns, "no_consume", False)),
                 },
             )
+            if res.get("found") is False:
+                if as_json:
+                    print(json.dumps(res, indent=2, ensure_ascii=False))
+                else:
+                    sys.stderr.write(f"Error: No local/synced session matched '{target or 'latest'}'.\n")
+                return 1
             if as_json:
                 print(json.dumps(res, indent=2, ensure_ascii=False))
             else:
@@ -444,6 +468,7 @@ def _main_full(args: list[str]) -> int:
     p_init.add_argument("--hub-dir")
     p_init.add_argument("--executable")
     p_init.add_argument("--skip-auth", action="store_true")
+    p_init.add_argument("--no-auto-sync", action="store_true")
     p_init.add_argument("--non-interactive", action="store_true")
     p_init.set_defaults(func=_cmd_init)
 

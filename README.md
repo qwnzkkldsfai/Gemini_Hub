@@ -38,9 +38,9 @@
 
 | Dimension | Manual Copy & Paste | New Cloud Doc Every Turn | **⚡ Gemini_Hub `v0.2.0` (Pure MCP)** |
 | :--- | :--- | :--- | :--- |
-| **Antigravity → 4 Gemini Endpoints** | Constant tab switching | **1–3 min Drive search indexing lag** | **Say "Send to Gemini Hub" for rolling whiteboard, or sync any full conversation by session name / ID** |
-| **4 Gemini Endpoints → Antigravity** | Manual paste only | Read-only one-way | **Say "Send to Gemini Hub" to read latest session by name / ID + 1-click clipboard pull** |
-| **Idle System Overhead** | None | None | **0% idle CPU, zero open ports, zero hooks, zero Drive clutter** |
+| **Antigravity → 4 Gemini Endpoints** | Constant tab switching | **1–3 min Drive search indexing lag** | **Zero manual send: every finished turn silently auto-syncs to Drive; ask Gemini to read any session directly** |
+| **4 Gemini Endpoints → Antigravity** | Manual paste only | Read-only one-way | **Zero manual send: ask Antigravity to read any Gemini chat—auto-fetches straight from your signed-in browser** |
+| **Idle System Overhead** | None | None | **0% idle CPU, zero open ports, zero console popups (`pythonw` windowless), zero Drive clutter** |
 | **Google Account Setup** | None | Manual folder cleanup | **Zero-login for clipboard & Drive Desktop; 1-command `login` unlocks Google Tasks voice/chat mailbox** |
 
 ### Architecture Overview
@@ -111,7 +111,7 @@ gemini-hub init
 One command handles everything safely:
 1. **Adaptive Storage Detection**: Automatically detects your mounted Google Drive folder on Windows (`G:\My Drive` / localized Drive mounts), macOS (`~/Library/CloudStorage/GoogleDrive-*`), or Linux (`rclone` / `gvfs` / `Insync`) for zero-login `local_sync` mode—or selects clientless `pure_api` mode when no local mount is present.
 2. **Non-Destructive `~/.gemini/config/mcp_config.json` Merge**: Registers `gemini-hub` into Antigravity's global MCP config while preserving all existing MCP entries (corrupted JSON is safely rejected without overwriting your file).
-3. **Automatic Legacy Hook Cleanup**: Removes any old `gemini-hub-sync` entry from `~/.gemini/config/hooks.json` while keeping all other user hooks untouched.
+3. **Windowless Auto-Sync & Direct-Read Skill**: Cleans legacy `hooks.json` entries, registers the `<25ms` windowless `Stop` auto-sync + global `gemini-hub` direct-read skill, and backfills your recent active conversations into `GeminiHub/sessions/`.
 
 ### Do I Need `gemini-hub login`?
 
@@ -130,15 +130,17 @@ One command handles everything safely:
 
 ---
 
-## 3. Everyday Natural-Language Workflow (2 Symmetric Phrases + Named/ID Session Sync)
+## 3. Everyday Zero-Send Workflow: Just Ask Where You Are
 
-Across **Antigravity** and **all 4 Gemini endpoints (Web, Mobile App, Desktop, Chrome Sidebar)**, use the same two symmetric phrases—or specify any **session name or short ID** to read the latest state of a specific conversation without cross-talk:
+You **never** need to go to Side A and click "Send" before reading on Side B—just ask for the conversation directly from whichever side you are currently using:
 
-| Phrase You Say | Spoken in Antigravity | Spoken in Any Gemini Endpoint |
+| Where You Are | All You Say | What Happens Automatically (Zero Manual Send) |
 | :--- | :--- | :--- |
-| **"Send to Gemini Hub"** *(发送到 Gemini Hub)* | Calls `save_handoff(target="whiteboard")`, updating the fixed `⚡ Gemini Hub - Now` whiteboard in-place (latest 3 entries + `projects/📁 <Workspace>.md`) | Creates a Google Task titled `Hub + current session name` placing the latest conclusions and key points in `notes` (splitting longer text across `Hub 1/2`, `Hub 2/2`) |
-| **"Receive from Gemini Hub"** *(从 Gemini Hub 接收)* | Calls `list_inbox(consume=true)` to pull pending `Hub` notes, index them into `sessions/`, and delete temporary cloud tasks (falling back to `get_now_context` if inbox is empty) | Reads the latest section of `Gemini Hub Now` inside `GeminiHub` in Google Drive so you can continue right where you left off |
-| **By Session Name or ID** | Say **"Send session `<name or ID>` to Gemini Hub"** (`sync_session`) or **"Receive session `<name or ID>` from Gemini Hub"** (`read_session`) | Say **"Receive session `<name or short ID>` from Gemini Hub"** to read the matching `💬 <Title> [<short_id>]` session transcript |
+| **In Gemini**<br>*(Web / Mobile / Desktop / Sidebar)* | **"Read my latest progress"**<br>or **"Read my `<topic>` session"** | Every finished Antigravity turn is already auto-synced silently (`<25ms` windowless `pythonw`) into `GeminiHub/⚡ Gemini Hub - Now` and `sessions/💬 <Title> [<short_id>]` in Google Drive. |
+| **In Antigravity** | **"Read my latest Gemini chat"**<br>or **"Read my Gemini chat about `<topic>`"** | Even mobile Gemini chats appear automatically at the top of `gemini.google.com/app` under the same Google account—if uncached, Antigravity automatically dispatches its built-in `browser` subagent to read and cache the live chat! |
+| **In Antigravity Window A**<br>*(reading local Window B)* | **"Read my `<topic or short ID>` session"** | `read_session` reads the latest clean turns straight from local Antigravity storage in ~10ms without switching windows. |
+
+*(Explicit **"Send to Gemini Hub"** / **"Receive from Gemini Hub"** phrases and 1-click Copy `pull_clipboard` also remain available anytime.)*
 
 ### Bidirectional Read/Sync by Session Name or Short ID
 

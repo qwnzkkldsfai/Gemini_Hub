@@ -38,9 +38,9 @@
 
 | 维度 | 手动复制粘贴 | 每轮新建临时云文档 | **⚡ Gemini_Hub `v0.2.0`（纯 MCP）** |
 | :--- | :--- | :--- | :--- |
-| **Antigravity → Gemini 四端** | 反复切窗粘贴，打断思路 | **卡在 1～3 分钟新文档搜索索引延迟** | **说一句「发送到 Gemini Hub」更新固定白板，或按会话名称 / ID 同步完整最新对话** |
-| **Gemini 四端 → Antigravity** | 纯手动搬运 | 单向只读，无法回传 | **说一句「发送到 Gemini Hub」按会话名称/ID 互读最新会话 + 同机点「复制」直读剪贴板** |
-| **平时后台占用与打扰** | 无 | 无 | **0% CPU、零监听端口、零弹窗钩子、零云盘垃圾文件** |
+| **Antigravity → Gemini 四端** | 反复切窗粘贴，打断思路 | **卡在 1～3 分钟新文档搜索索引延迟** | **完全免手动发送：每轮结束无窗静默同步云盘，在 Gemini 直接说「读一下 XXX 会话」即刻读最新** |
+| **Gemini 四端 → Antigravity** | 纯手动搬运 | 单向只读，无法回传 | **完全免手动发送：在 Antigravity 直接说「读一下 Gemini 里的 XXX / 最新会话」，自动去同账号浏览器直抓** |
+| **平时后台占用与打扰** | 无 | 无 | **0% 常驻 CPU、零监听端口、零弹窗闪烁（`pythonw` 内核级无窗）、零云盘垃圾文件** |
 | **Google 账号接入成本** | 无 | 每次手动整理目录 | **同机剪贴板与桌面云盘零登录秒通；开启跨端一句话投递仅需一次 `login`** |
 
 ### 工作流全景图
@@ -111,7 +111,7 @@ gemini-hub init --lang zh-CN
 这一条命令会自动办妥三件事：
 1. **自适应探测存储通道**：自动识别本机已挂载的 Google Drive 同步盘（Windows `G:\我的云端硬盘` / `My Drive`、macOS `~/Library/CloudStorage/GoogleDrive-*`、Linux `rclone` / `gvfs` / `Insync`），存在即启用免登录 `local_sync` 模式；未安装桌面云盘时自动设为 `pure_api` 云端直连模式。
 2. **无损合并写入 `~/.gemini/config/mcp_config.json`**：自动把 `gemini-hub` 注册进 Antigravity 全局 MCP 配置，完整保留你原有的其他 MCP 项（若原文件 JSON 语法损坏会直接报错拒写，绝不覆盖清空原文件）。
-3. **自动清理历史遗留钩子**：若 `~/.gemini/config/hooks.json` 中残留旧版 `gemini-hub-sync`，会自动将其剔除并保留你的其他自定义钩子。
+3. **启用无窗自动同步与免发送直读技能**：自动清理历史旧钩子，挂载纯 `pythonw` 内核级无窗 `Stop` 同步与全局 `gemini-hub` 直读技能，并立即将本机近期活跃会话铺底写入 `GeminiHub/sessions/`。
 
 ### 双通道对照：我需要运行 `gemini-hub login` 吗？
 
@@ -130,15 +130,17 @@ gemini-hub init --lang zh-CN
 
 ---
 
-## 三、 日常丝滑对话用法（两句口令 + 按会话名称或 ID 精准互读）
+## 三、 日常最简用法：免掉「先去对面点发送」，人在哪边就直接读！
 
-接入完成后，不管你在 **Antigravity** 还是在 **Gemini 四端（网页版 / 手机语音 / Desktop / 侧边栏）**，既可以用两句口令快速接力，也可以**直接点名会话名称或短 ID 互读任意最新会话**：
+配置完成后，**你再也不需要先跑去 A 端说「发送」、再去 B 端说「接收」**——人在哪边，直接开口点名要读哪个会话即可：
 
-| 你说的一句话 | 在 Antigravity 里说 | 在 Gemini 四端里说 |
+| 你当前在哪边 | 你只需直接说这一句 | 背后自动发生什么（全程零手动发送） |
 | :--- | :--- | :--- |
-| **「发送到 Gemini Hub」** | 自动调用 `save_handoff(target="whiteboard")`，原地更新固定白板 `⚡ 刚刚 (Gemini Hub Now)`（滚动保留最近 3 条 + 项目留底） | 自动在 Google Tasks 新建 `Hub + 当前会话名称` 待办，把完整结论与要点写进待办详情（超长自动按 `Hub 1/2`、`Hub 2/2` 分条） |
-| **「从 Gemini Hub 接收」** | 自动调用 `list_inbox(consume=true)` 拉回四端发来的方案、自动沉淀到 `sessions/` 会话库并删掉云端临时待办（为空时自动回退读白板） | 即刻读取云端硬盘 `GeminiHub` 中 `Gemini Hub Now` 的最新开发进展并顺着往下聊 |
-| **指定会话名称或 ID 互读** | 说 **「把会话 `<名称或ID>` 发送到 Gemini Hub」**（调 `sync_session` 提取真实最新对话轮次）或 **「从 Gemini Hub 接收会话 `<名称或ID>`」**（调 `read_session` 精准读取对应最新会话） | 说 **「从 Gemini Hub 接收会话 `<名称或短ID>`」**，即刻读取 `GeminiHub` 中对应的 `💬 <会话名> [<短ID>]` 最新对话记录 |
+| **人在 Gemini 四端**<br>*(网页 / 手机 / Desktop / 侧边栏)* | **「读一下刚聊的最新进展」**<br>或 **「读一下 `教材表格规整` 会话」** | Antigravity 每轮回答结束时已通过无窗 `pythonw`（`<25ms`）静默把最新对话同步进云盘 `GeminiHub/⚡ 刚刚 (Gemini Hub Now)` 与 `sessions/💬 <会话名> [<短ID>]`，Gemini 直接在云盘读到最新一轮！ |
+| **人在 Antigravity** | **「读一下 Gemini 最新会话」**<br>或 **「读一下 Gemini 里的 `XXX` 会话」** | 连手机 Gemini 刚聊完的对话也会自动出现在同账号 `gemini.google.com/app` 顶部——若本地未缓存，Antigravity 自动唤起内置 `browser` 子代理去已登录浏览器打开对应对话抓回最新原文并缓存！ |
+| **人在 Antigravity A 窗口**<br>*(想看本机 B 窗口)* | **「读一下 `法考OCR`（或 `b200437b`）会话」** | `read_session` 直接从本机只读会话库 10 毫秒提取最新真实对话轮次，无需切窗口。 |
+
+*(注：若在无浏览器的纯命令行环境下，也依然完全兼容主动口令 **「发送到 Gemini Hub」** / **「从 Gemini Hub 接收」** 以及同机点复制调 `pull_clipboard`。)*
 
 ### 指定会话名称或 ID 双向互读（多任务并行不串台）
 

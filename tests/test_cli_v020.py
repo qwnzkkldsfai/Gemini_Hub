@@ -116,6 +116,9 @@ def test_init_detects_drive_merges_mcp_config_and_cleans_legacy_hooks(
 
     cleaned_hooks = json.loads(hooks_path.read_text(encoding="utf-8"))
     assert "gemini-hub-sync" not in cleaned_hooks
+    assert "gemini-hub-auto-sync" in cleaned_hooks
+    assert set(cleaned_hooks["gemini-hub-auto-sync"].keys()) == {"enabled", "Stop"}
+    assert (isolated_hub_env["skills_dir"] / "gemini-hub" / "SKILL.md").is_file()
     assert cleaned_hooks["user-custom-lint"] == {
         "enabled": True,
         "Stop": [{"type": "command", "command": "ruff"}],
@@ -215,6 +218,7 @@ def test_cli_doctor_json_and_text_output(
     assert by_name["storage_backend"]["ok"] is True
     assert by_name["mcp_config"]["ok"] is True
     assert by_name["legacy_hooks_clean"]["ok"] is True
+    assert by_name["zero_send_auto_sync"]["ok"] is True
 
     assert main(["doctor"]) == 0
     doc_txt = capsys.readouterr().out

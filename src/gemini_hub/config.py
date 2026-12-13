@@ -38,6 +38,11 @@ def get_antigravity_hooks_path() -> Path:
     return Path(override).expanduser().resolve() if override else (Path.home() / ".gemini" / "config" / "hooks.json")
 
 
+def get_antigravity_skills_dir() -> Path:
+    override = os.environ.get("GEMINI_HUB_SKILLS_DIR")
+    return Path(override).expanduser().resolve() if override else (Path.home() / ".gemini" / "config" / "skills")
+
+
 def _load_toml_bytes(raw: bytes) -> dict[str, Any]:
     if sys.version_info >= (3, 11):
         import tomllib

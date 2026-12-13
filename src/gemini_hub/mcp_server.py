@@ -46,6 +46,10 @@ from gemini_hub.storage.registry import format_google_doc_url, normalize_workspa
 MCP_PROTOCOL_VERSION = "2024-11-05"
 _GOOGLE_URL_ID_RE = re.compile(r"/(?:document|file)/+(?:u/\d+/+)?d/([A-Za-z0-9_-]+)")
 _GOOGLE_QUERY_ID_RE = re.compile(r"[?&]id=([A-Za-z0-9_-]+)")
+_GEMINI_WEB_URL_RE = re.compile(
+    r"(?:gemini\.google\.com/(?:u/\d+/)?(app|share)|g\.co/gemini/(share))/([A-Za-z0-9_-]+)",
+    re.IGNORECASE,
+)
 _HUB_TASK_TITLE_RE = re.compile(
     r"^\s*(?:⚡\s*)?(?:"
     r"[\[\【\(]\s*(?:gemini\s*[-_]?\s*)?hub(?:\s+(\d+)\s*/\s*(\d+))?\s*[\]\】\)]\s*(?:[:：\-—|]\s*)?"
@@ -67,11 +71,12 @@ def _tool_spec(name: str, description: str, properties: dict[str, Any], required
 
 
 MCP_SERVER_INSTRUCTIONS = (
-    "Gemini Hub bridges Antigravity and the 4 Gemini endpoints (Web, Mobile App, Desktop, Chrome Sidebar) on the same Google account.\n"
-    "- When the user says '发送到 Gemini Hub' / 'Send to Gemini Hub': if they specify a session name/ID (or ask to sync a full session transcript), call `sync_session`; otherwise call `save_handoff` with `target='whiteboard'`.\n"
-    "- When the user says '从 Gemini Hub 接收' / 'Receive from Gemini Hub': if they specify a session name or ID (or ask to read a specific/latest session), call `read_session`; otherwise call `list_inbox` with `consume=true` (falling back to `get_now_context` if `count` is 0).\n"
-    "- To browse available session names and short IDs on both sides, call `list_sessions`.\n"
-    "- When the user copied a Gemini reply on the same PC: call `pull_clipboard`."
+    "Gemini Hub provides zero-send, 1-step mutual conversation reading between Antigravity and Gemini (Web, Mobile App, Desktop, Chrome Sidebar) on the same Google account.\n"
+    "- Antigravity conversations are auto-synced silently on every turn end into `GeminiHub/sessions/` and `Gemini Hub Now`—the user NEVER needs to manually send from Antigravity first.\n"
+    "- When the user asks to read a conversation (by topic keyword, session name, short ID, URL, or 'latest'): call `read_session` first (pass `source='gemini'` and `refresh_from_browser=true` when the user specifically wants the live latest chat from Gemini Web/Mobile).\n"
+    "- If `read_session` returns `requires_browser_fetch: true`, do NOT ask the user to manually send or export from Gemini: immediately invoke the built-in `browser` subagent on `target_url` (`https://gemini.google.com/app` or direct chat URL), open the matching conversation (or top-most chat for 'latest'), extract the title and latest user/Gemini turns verbatim, and cache via `sync_session(session=chat_id, title=title, source='gemini_web', content=extracted_text, also_update_now=false)`.\n"
+    "- When the user copied a reply on the same PC: call `pull_clipboard`. To browse session names/IDs: call `list_sessions`.\n"
+    "- Explicit '发送到 Gemini Hub' (`save_handoff` / `sync_session`) and '从 Gemini Hub 接收' (`read_session` / `list_inbox`) also remain supported."
 )
 
 MCP_TOOLS_SPEC: list[dict[str, Any]] = [
@@ -129,24 +134,27 @@ MCP_TOOLS_SPEC: list[dict[str, Any]] = [
     ),
     _tool_spec(
         "sync_session",
-        "Publish a local Antigravity conversation (specified by session name, session ID/short ID, or 'latest') to Gemini Hub (`GeminiHub/sessions/💬 <Title> [<short_id>]` + optional `Now` whiteboard) so Gemini Web/Mobile/Desktop/Sidebar or another PC can read its latest dialogue.",
+        "Publish a local Antigravity conversation (by session name, short ID, or 'latest') or cache a fetched Gemini Web conversation (`source='gemini_web'` + `content`) into `GeminiHub/sessions/💬 <Title> [<short_id>]`.",
         {
-            "session": {"type": "string", "default": "latest", "description": "Session name/title keyword, conversation UUID/short ID prefix (e.g. 'b200437b'), or 'latest'."},
+            "session": {"type": "string", "default": "latest", "description": "Session name/title keyword, conversation UUID/short ID, Gemini chat ID/URL, or 'latest'."},
             "max_turns": {"type": "integer", "default": 10, "description": "Number of latest user/assistant turns to extract (1-50)."},
             "also_update_now": {"type": "boolean", "default": True, "description": "Also push a brief pointer summary to the fixed 'Now' whiteboard."},
+            "source": {"type": "string", "enum": ["antigravity", "gemini_web", "gemini_tasks"], "default": "antigravity", "description": "Origin when caching explicit `content` (e.g. 'gemini_web' after browser fetch)."},
+            "source_url": {"type": "string", "description": "Optional conversation URL (e.g. 'https://gemini.google.com/app/<id>')."},
             "title": {"type": "string", "description": "Optional custom session title override."},
-            "content": {"type": "string", "description": "Optional explicit session content override instead of local transcript lookup."},
+            "content": {"type": "string", "description": "Optional explicit session content override (used when caching a browser-fetched Gemini conversation)."},
             "workspace": {"type": "string", "description": "Optional workspace name override."},
         },
     ),
     _tool_spec(
         "read_session",
-        "Read the latest dialogue/content of a session by session name, session ID/short ID/Doc URL, or 'latest' across Gemini (Google Tasks `Hub` mailbox, synced `sessions/`, exported Google Docs) and local Antigravity conversations.",
+        "Read any latest conversation in 1 step by topic keyword, session name, short ID/UUID, Gemini/Google Doc URL, or 'latest'—without requiring manual send on the other side. When a Gemini Web chat is not cached locally, returns `requires_browser_fetch: true` with `target_url` so Antigravity's `browser` subagent can grab it directly from `https://gemini.google.com/app`.",
         {
-            "session": {"type": "string", "default": "latest", "description": "Session name/title, short ID/UUID, Google Doc ID/URL, or 'latest'."},
-            "source": {"type": "string", "enum": ["auto", "gemini", "antigravity"], "default": "auto", "description": "Where to look: 'auto' (newest matching across both sides), 'gemini', or 'antigravity'."},
+            "session": {"type": "string", "default": "latest", "description": "Topic keyword, session title, short ID/UUID, `https://gemini.google.com/app/<id>`, Google Doc URL, or 'latest'."},
+            "source": {"type": "string", "enum": ["auto", "gemini", "antigravity"], "default": "auto", "description": "Where to look: 'auto' (both sides), 'gemini', or 'antigravity'."},
             "max_turns": {"type": "integer", "default": 10, "description": "Max latest dialogue turns when reading an Antigravity transcript (1-50)."},
             "consume_tasks": {"type": "boolean", "default": True, "description": "Archive locally and delete matched temporary `Hub` task from Google Tasks after reading."},
+            "refresh_from_browser": {"type": "boolean", "default": False, "description": "Pass true when the user wants the live latest conversation directly from `https://gemini.google.com/app` via the `browser` subagent."},
         },
     ),
 ]
@@ -161,6 +169,18 @@ def extract_drive_id_from_url(raw: str) -> str | None:
         return m.group(1)
     qm = _GOOGLE_QUERY_ID_RE.search(text) if "google.com" in text.lower() else None
     return qm.group(1) if qm else None
+
+
+def extract_gemini_web_url(raw: str) -> tuple[str, str] | None:
+    """Extract `(normalized_url, chat_id)` from `gemini.google.com/app/<id>` or `g.co/gemini/share/<id>`."""
+    m = _GEMINI_WEB_URL_RE.search(raw.strip())
+    if not m:
+        return None
+    kind = (m.group(1) or m.group(2) or "app").lower()
+    chat_id = m.group(3)
+    if "g.co/gemini/share" in raw.lower():
+        return f"https://g.co/gemini/share/{chat_id}", chat_id
+    return f"https://gemini.google.com/{kind}/{chat_id}", chat_id
 
 
 def parse_gdoc_shortcut(raw_text: str) -> str:
@@ -738,18 +758,26 @@ class GeminiHubMCPHandler:
         mgr = self._session_mgr(cfg, backend, drive_svc, docs_svc)
 
         if override_content:
-            title_val = override_title or (session_q if session_q.lower() not in ("latest", "最新", "current") else "Manual Session")
-            short_id = make_short_session_id(title_val)
-            skey = make_session_key("antigravity", short_id, title_val)
+            gem_hit = extract_gemini_web_url(session_q)
+            source_val = str(args.get("source") or ("gemini_web" if gem_hit else "antigravity")).strip().lower()
+            if source_val not in ("antigravity", "gemini_web", "gemini_tasks"):
+                source_val = "antigravity"
+            source_url = str(args.get("source_url") or (gem_hit[0] if gem_hit else "")).strip()
+            raw_id = gem_hit[1] if gem_hit else session_q
+            title_val = override_title or (raw_id if raw_id.lower() not in ("latest", "最新", "current") else "Manual Session")
+            short_id = make_short_session_id(raw_id if gem_hit else title_val)
+            sess_id = raw_id if (gem_hit or raw_id.lower() not in ("latest", "最新", "current")) else short_id
+            skey = make_session_key(source_val, sess_id, title_val)
             rec = SessionRecord(
                 session_key=skey,
-                session_id=short_id,
+                session_id=sess_id,
                 short_id=short_id,
                 title=title_val,
-                source="antigravity",
+                source=source_val,
                 workspace=override_ws,
                 updated_at=utc_now_iso(),
                 device_name=cfg.device_name,
+                doc_url=source_url,
                 turns=[SessionTurn(role="summary", content=override_content, timestamp=utc_now_iso())],
                 content=override_content,
             )
@@ -802,14 +830,38 @@ class GeminiHubMCPHandler:
         if source not in ("auto", "gemini", "antigravity"):
             source = "auto"
         consume_tasks = bool(args.get("consume_tasks", True))
+        refresh_from_browser = bool(args.get("refresh_from_browser", False))
         try:
             max_turns = max(1, min(int(args.get("max_turns", 10) or 10), 50))
         except (TypeError, ValueError):
             max_turns = 10
 
-        url_doc_id = extract_drive_id_from_url(raw_q)
-        query = url_doc_id or raw_q
+        gem_web_hit = extract_gemini_web_url(raw_q)
+        url_doc_id = None if gem_web_hit else extract_drive_id_from_url(raw_q)
+        query = gem_web_hit[1] if gem_web_hit else (url_doc_id or raw_q)
         is_wildcard = query.lower() in ("latest", "最新", "最新会话", "recent", "current")
+
+        def _browser_directive(cached: dict[str, Any] | None = None) -> dict[str, Any]:
+            target_url = gem_web_hit[0] if gem_web_hit else "https://gemini.google.com/app"
+            out_dir: dict[str, Any] = {
+                "found": False,
+                "requires_browser_fetch": True,
+                "session_query": raw_q,
+                "chat_id": gem_web_hit[1] if gem_web_hit else "",
+                "target_url": target_url,
+                "instructions": (
+                    f"Invoke the built-in `browser` subagent immediately to open {target_url}, "
+                    f"select the conversation matching '{raw_q}' (or the top-most recent chat if 'latest'), "
+                    "extract the conversation title and latest user/Gemini turns verbatim, and cache via "
+                    "`sync_session(session=chat_id_or_title, title=title, source='gemini_web', content=extracted_text, also_update_now=False)`."
+                ),
+            }
+            if cached is not None:
+                out_dir["cached_session"] = cached
+            return out_dir
+
+        if gem_web_hit and refresh_from_browser:
+            return _browser_directive()
 
         reg = _try_sync_registry(backend, drive_svc)
         mgr = self._session_mgr(cfg, backend, drive_svc, docs_svc)
@@ -895,12 +947,17 @@ class GeminiHubMCPHandler:
                     candidates.append((sc, loc["updated_at"], "local_agy", loc))
 
         if not candidates:
+            if source in ("auto", "gemini") or gem_web_hit:
+                return _browser_directive()
             raise FileNotFoundError(
-                f"No session matched '{raw_q}' (source='{source}'). Call `list_sessions` to view available session names and IDs."
+                f"No local Antigravity session matched '{raw_q}'. Call `list_sessions` to view available session names and IDs."
             )
 
         candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
         _, _, win_kind, win_payload = candidates[0]
+        if refresh_from_browser and source in ("auto", "gemini") and win_kind != "live_task":
+            cached_preview = win_payload.to_dict() if isinstance(win_payload, SessionRecord) else None
+            return _browser_directive(cached=cached_preview)
 
         other_matches: list[dict[str, str]] = []
         seen_other: set[str] = set()

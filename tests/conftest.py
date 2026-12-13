@@ -14,6 +14,7 @@ def isolated_hub_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[st
     cache_dir = tmp_path / "cache"
     mcp_config_file = tmp_path / "dot_gemini" / "config" / "mcp_config.json"
     hooks_file = tmp_path / "dot_gemini" / "config" / "hooks.json"
+    skills_dir = tmp_path / "dot_gemini" / "config" / "skills"
     hub_dir = tmp_path / "drive" / "GeminiHub"
     agy_dir = tmp_path / "antigravity"
 
@@ -21,6 +22,7 @@ def isolated_hub_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[st
     monkeypatch.setenv("GEMINI_HUB_CACHE_DIR", str(cache_dir))
     monkeypatch.setenv("GEMINI_HUB_MCP_CONFIG_FILE", str(mcp_config_file))
     monkeypatch.setenv("GEMINI_HUB_HOOKS_FILE", str(hooks_file))
+    monkeypatch.setenv("GEMINI_HUB_SKILLS_DIR", str(skills_dir))
     monkeypatch.setenv("GEMINI_HUB_ANTIGRAVITY_DIR", str(agy_dir))
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
 
@@ -30,6 +32,7 @@ def isolated_hub_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[st
         "cache_dir": cache_dir,
         "mcp_config_file": mcp_config_file,
         "hooks_file": hooks_file,
+        "skills_dir": skills_dir,
         "hub_dir": hub_dir,
         "agy_dir": agy_dir,
     }
