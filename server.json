@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.qwnzkkldsfai/gemini-hub",
   "title": "Gemini Hub",
-  "description": "Zero-daemon MCP context bridge across Antigravity IDE, Gemini Web/Desktop/Mobile, and Drive & Docs",
+  "description": "8-tool stdio MCP context bridge across Antigravity, Gemini Web/Desktop/Mobile, Drive, Docs & Tasks",
   "version": "0.2.0",
   "websiteUrl": "https://qwnzkkldsfai.github.io/operation-self-sustain/",
   "repository": {

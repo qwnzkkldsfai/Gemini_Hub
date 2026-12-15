@@ -34,7 +34,7 @@
 
 **Gemini 网页版（`gemini.google.com`）**、**Gemini Desktop 桌面端**、**手机端 Gemini App** 与 **Chrome 浏览器侧边栏**本身共享同一个 Google 账号的云端生态（Google Drive / Google Docs / Google Tasks / 已保存的信息），唯独与本地 **Antigravity** 代码会话隔着一堵墙。
 
-`Gemini_Hub v0.2.0` 做了一次彻底减法——砍掉旧版所有常驻后台轮询进程、生命周期自动钩子、全局快捷键拦截与未打包浏览器插件，收敛为一个**平时 0% CPU、仅在对话点名时按需读写的标准 8 工具 `stdio` MCP**：
+`Gemini_Hub v0.2.0` 做了一次彻底减法——砍掉旧版所有常驻后台轮询进程、全局快捷键拦截与未打包浏览器插件，收敛为一个**平时 0% 常驻 CPU、按需读写的标准 8 工具 `stdio` MCP**（配合 `<25ms` 内核级无窗 `pythonw` 回合末静默同步）：
 
 | 维度 | 手动复制粘贴 | 每轮新建临时云文档 | **⚡ Gemini_Hub `v0.2.0`（纯 MCP）** |
 | :--- | :--- | :--- | :--- |
@@ -47,12 +47,15 @@
 
 ```mermaid
 flowchart LR
-    subgraph AG["Antigravity (按需 Stdio MCP · 零后台)"]
-        T1["save_handoff / sync_session (发送进展或指定会话)"]
-        T2["get_now_context / read_session (按名称或 ID 读最新会话)"]
-        T3["list_inbox / list_sessions (收件箱清理 & 列出会话清单)"]
-        T4["pull_clipboard (同机点复制 1 秒直读剪贴板)"]
-        T5["pull_gemini_doc (超长万字云文档导出直拉)"]
+    subgraph AG["Antigravity (8 工具按需 Stdio MCP · 零常驻)"]
+        T1["1. save_handoff (更新滚动白板 / 收件箱)"]
+        T2["2. sync_session (发布完整会话记录)"]
+        T3["3. get_now_context (读取最新白板)"]
+        T4["4. read_session (按话题/ID/浏览器单边直读)"]
+        T5["5. list_inbox (拉取并清理待办邮筒)"]
+        T6["6. list_sessions (列出两边最近会话清单)"]
+        T7["7. pull_clipboard (同机点复制 1 秒直读剪贴板)"]
+        T8["8. pull_gemini_doc (万字云文档导出直拉)"]
     end
 
     subgraph Cloud["同一 Google 账号云端中枢"]
@@ -68,21 +71,15 @@ flowchart LR
         GSide["Chrome 浏览器侧边栏"]
     end
 
-    T1 -->|"原地滚动更新最近 3 条"| NowDoc
-    NowDoc -->|"换电脑说「从 Gemini Hub 接收」"| T2
-    NowDoc -->|"说「从 Gemini Hub 接收」"| GWeb
-    NowDoc -->|"说「从 Gemini Hub 接收」"| GDesk
-    NowDoc -->|"说「从 Gemini Hub 接收」"| GMob
-    NowDoc -->|"说「从 Gemini Hub 接收」"| GSide
+    T1 & T2 -->|"固定 ID 原地更新"| NowDoc
+    NowDoc -->|"按会话名或 ID 直读"| T3 & T4
+    NowDoc -->|"云盘免发送直读"| GWeb & GDesk & GMob & GSide
 
-    GWeb -->|"说「发送到 Gemini Hub」"| TasksBox
-    GMob -->|"语音/打字「发送到 Gemini Hub」"| TasksBox
-    GDesk -->|"说「发送到 Gemini Hub」或点复制"| TasksBox
-    GSide -->|"点原生「复制」图标"| T4
+    GWeb & GMob & GDesk -->|"同账号历史直抓 或 Tasks 邮筒"| TasksBox
+    TasksBox -->|"拉回全文、归档并自动清理"| T4 & T5 & T6
+    GSide -->|"点原生「复制」图标"| T7
     GWeb -->|"万字长文「导出到文档」"| Exported
-
-    TasksBox -->|"拉回全文、本地留底并自动删临时任务"| T3
-    Exported -->|"直拉纯文本正文"| T5
+    Exported -->|"直拉纯文本正文"| T8
 ```
 
 ---
@@ -182,7 +179,7 @@ gemini-hub init --lang zh-CN
 | :--- | :--- |
 | `gemini-hub init` | 探测同步盘、无损合并 `~/.gemini/config/mcp_config.json` 并清理 `hooks.json` 历史钩子。 |
 | `gemini-hub login`（别名 `auth`） | 自动扫描 `Downloads` 下最新的 `client_secret_*.json`，浏览器授权 Google Drive / Docs / Tasks OAuth 并确保固定白板就绪。 |
-| `gemini-hub doctor` | 一键输出 5 项环境体检（存储后端、白板与 Drive/Docs/Tasks OAuth、MCP 注册、历史钩子清理、系统云盘挂载），支持 `--json`。 |
+| `gemini-hub doctor` | 一键输出 6 项环境体检（存储后端、白板与 Drive/Docs/Tasks OAuth、MCP 注册、历史钩子清理、无窗自动同步与直读技能、系统云盘挂载），支持 `--json`。 |
 | `gemini-hub skill` | 复制四端通用「发送到 Gemini Hub / 从 Gemini Hub 接收」（含按会话名/ID 互读）记忆说明到剪贴板并打开 Gemini 设置页（支持 `--no-open`）。 |
 | `gemini-hub session [list\|sync\|read] [名称或ID]` | 在命令行列出两边最新会话、按名称或短 ID 推送本机会话上云、或按名称/ID 读取任意一边最新会话（支持 `--json`）。 |
 | `gemini-hub push [文本] [-c]` | 从命令行文本、`--file`、剪贴板（`-c`）或标准输入向 `inbox/` 投递纸条（支持 `-w` 指定工作区）。 |

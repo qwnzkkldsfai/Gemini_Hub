@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 
 LABEL org.opencontainers.image.source="https://github.com/qwnzkkldsfai/Gemini_Hub"
-LABEL org.opencontainers.image.description="Zero-latency context bridge across Antigravity IDE, Gemini Web/Desktop, and Google Drive & Docs"
+LABEL org.opencontainers.image.description="On-demand 8-tool stdio MCP context bridge across Antigravity, Gemini Web/Desktop/Mobile/Sidebar, and Google Drive, Docs & Tasks"
 LABEL org.opencontainers.image.licenses="MIT"
 LABEL io.modelcontextprotocol.server.name="io.github.qwnzkkldsfai/gemini-hub"
 

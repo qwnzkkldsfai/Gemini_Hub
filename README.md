@@ -34,7 +34,7 @@
 
 **Gemini Web (`gemini.google.com`)**, **Gemini Desktop**, **Gemini Mobile App**, and **Chrome Sidebar** already share a single Google account in the cloud—yet remain isolated from your local **Antigravity** coding sessions.
 
-`Gemini_Hub v0.2.0` removes resident background pollers, lifecycle hooks, global hotkey listeners, and unpacked browser add-ons in favor of a **pure, on-demand 8-tool `stdio` MCP package** with 0% idle CPU and zero Drive clutter:
+`Gemini_Hub v0.2.0` removes resident background pollers, global hotkey listeners, and unpacked browser add-ons in favor of an **on-demand 8-tool `stdio` MCP package** (paired with a `<25ms` windowless `pythonw` turn-end writer) with 0% idle CPU and zero Drive clutter:
 
 | Dimension | Manual Copy & Paste | New Cloud Doc Every Turn | **⚡ Gemini_Hub `v0.2.0` (Pure MCP)** |
 | :--- | :--- | :--- | :--- |
@@ -47,12 +47,15 @@
 
 ```mermaid
 flowchart LR
-    subgraph AG["Antigravity (On-Demand Stdio MCP · Zero Background)"]
-        T1["save_handoff / sync_session (Send progress or named session)"]
-        T2["get_now_context / read_session (Read session by name or ID)"]
-        T3["list_inbox / list_sessions (Mailbox cleanup & session catalog)"]
-        T4["pull_clipboard (1-click copy direct read on same PC)"]
-        T5["pull_gemini_doc (export long Google Doc URL/ID)"]
+    subgraph AG["Antigravity (8-Tool On-Demand Stdio MCP)"]
+        T1["1. save_handoff (rolling whiteboard / inbox)"]
+        T2["2. sync_session (publish session transcript)"]
+        T3["3. get_now_context (read rolling whiteboard)"]
+        T4["4. read_session (1-step read by name/ID/browser)"]
+        T5["5. list_inbox (pull & clean Tasks + Drive inbox)"]
+        T6["6. list_sessions (browse sessions on both sides)"]
+        T7["7. pull_clipboard (1-click local clipboard read)"]
+        T8["8. pull_gemini_doc (export long Google Doc URL/ID)"]
     end
 
     subgraph Cloud["Shared Google Account Hub"]
@@ -68,21 +71,15 @@ flowchart LR
         GSide["Chrome Sidebar"]
     end
 
-    T1 -->|"In-place 3-entry rolling update"| NowDoc
-    NowDoc -->|"Cross-PC 'Receive from Gemini Hub'"| T2
-    NowDoc -->|"Say 'Receive from Gemini Hub'"| GWeb
-    NowDoc -->|"Say 'Receive from Gemini Hub'"| GDesk
-    NowDoc -->|"Say 'Receive from Gemini Hub'"| GMob
-    NowDoc -->|"Say 'Receive from Gemini Hub'"| GSide
+    T1 & T2 -->|"In-place fixed-ID update"| NowDoc
+    NowDoc -->|"Direct read by topic or ID"| T3 & T4
+    NowDoc -->|"Direct read in Drive"| GWeb & GDesk & GMob & GSide
 
-    GWeb -->|"Say 'Send to Gemini Hub'"| TasksBox
-    GMob -->|"Voice/Chat 'Send to Gemini Hub'"| TasksBox
-    GDesk -->|"Say 'Send to Gemini Hub' or Copy"| TasksBox
-    GSide -->|"Click native Copy icon"| T4
+    GWeb & GMob & GDesk -->|"Live chat or Tasks mailbox"| TasksBox
+    TasksBox -->|"Pull, index & auto-clean"| T4 & T5 & T6
+    GSide -->|"Click native Copy icon"| T7
     GWeb -->|"10k+ word 'Export to Docs'"| Exported
-
-    TasksBox -->|"Pull full text, archive locally & delete temp task"| T3
-    Exported -->|"Plain-text pull"| T5
+    Exported -->|"Plain-text pull"| T8
 ```
 
 ---
@@ -182,7 +179,7 @@ You **never** need to go to Side A and click "Send" before reading on Side B—j
 | :--- | :--- |
 | `gemini-hub init` | Detect Drive mount, safely merge `~/.gemini/config/mcp_config.json`, and remove legacy `hooks.json` entries. |
 | `gemini-hub login` (`auth`) | Auto-detect `client_secret_*.json` in `~/Downloads`, authorize Google Drive / Docs / Tasks OAuth, and verify the fixed `Now` Google Doc. |
-| `gemini-hub doctor` | Run 5 diagnostic checks (storage, whiteboard & Drive/Docs/Tasks OAuth, `mcp_config.json`, hooks cleanliness, Drive mounts); supports `--json`. |
+| `gemini-hub doctor` | Run 6 diagnostic checks (storage, whiteboard & Drive/Docs/Tasks OAuth, `mcp_config.json`, hooks cleanliness, windowless auto-sync & skill, Drive mounts); supports `--json`. |
 | `gemini-hub skill` | Copy the symmetric `"Send to Gemini Hub / Receive from Gemini Hub"` (with named/ID session support) Saved Info rule to clipboard and open Gemini Saved Info (`--no-open` supported). |
 | `gemini-hub session [list\|sync\|read] [name_or_id]` | List recent sessions across both sides, sync a local Antigravity session by name or short ID, or read any latest session by name or ID (`--json` supported). |
 | `gemini-hub push [text] [-c]` | Push a note into `inbox/` from CLI text, `--file`, `--clipboard` (`-c`), or `stdin` (`-w` for workspace hint). |
