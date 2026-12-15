@@ -93,7 +93,7 @@ jobs:
             ${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.version }}
             ${{ env.IMAGE_NAME }}:latest
 
-      - name: Smoke-test pushed OCI image stdio MCP 4-tool roundtrip
+      - name: Smoke-test pushed OCI image stdio MCP 8-tool roundtrip
         run: |
           python - <<'PY'
           import json
@@ -196,7 +196,7 @@ jobs:
           else
             gh release create "${TAG}" dist/* \
               --title "Gemini_Hub ${TAG}" \
-              --notes "On-demand 4-tool stdio MCP context bridge across Antigravity, Gemini Web/Desktop/Mobile/Sidebar, and Google Drive & Docs (${IMAGE_NAME}:${VERSION})."
+              --notes "On-demand 8-tool stdio MCP context bridge across Antigravity, Gemini Web/Desktop/Mobile/Sidebar, and Google Drive, Docs & Tasks (${IMAGE_NAME}:${VERSION})."
           fi
 
       - name: Validate server.json against Official MCP Registry API

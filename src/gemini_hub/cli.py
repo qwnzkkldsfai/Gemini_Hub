@@ -13,7 +13,20 @@ from pathlib import Path
 from typing import Any
 
 
+def _configure_cli_utf8_stdio() -> None:
+    """Ensure CLI stdin/stdout/stderr emit UTF-8 on Windows cp1252/cp936 runners and pipes."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                enc = (getattr(stream, "encoding", "") or "").lower().replace("_", "-")
+                if enc != "utf-8":
+                    stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _configure_cli_utf8_stdio()
     return _main_full(sys.argv[1:] if argv is None else list(argv))
 
 

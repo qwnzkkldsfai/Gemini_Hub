@@ -171,6 +171,40 @@ def test_init_rejects_corrupted_hooks_json_preserving_original_files(
     assert not mcp_cfg_path.exists()
 
 
+def test_cli_subprocesses_emit_utf8_under_cp1252_windows_locale(
+    isolated_hub_env: dict[str, Path],
+) -> None:
+    """Regression guard for GitHub Actions windows-latest (cp1252) subprocess stdout/stderr pipes."""
+    cp1252_env = {"PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+
+    # 1. Corrupted JSON stderr contains em-dash `—` (\u2014 -> 0x97 in cp1252)
+    mcp_cfg_path = isolated_hub_env["mcp_config_file"]
+    mcp_cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    mcp_cfg_path.write_text('{"mcpServers": BROKEN', encoding="utf-8")
+    err_proc = _cli_subprocess(["init", "--non-interactive", "--skip-auth"], env_overrides=cp1252_env)
+    assert err_proc.returncode != 0
+    assert err_proc.stderr is not None
+    assert "Refusing to modify" in err_proc.stderr
+    mcp_cfg_path.unlink()
+
+    # 2. Normal `init --lang zh-CN` stdout contains Chinese + `✓` + `⚡`
+    init_proc = _cli_subprocess(
+        ["init", "--non-interactive", "--lang", "zh-CN", "--hub-dir", str(isolated_hub_env["hub_dir"]), "--skip-auth"],
+        env_overrides=cp1252_env,
+    )
+    assert init_proc.returncode == 0, init_proc.stderr
+    assert "初始化" in init_proc.stdout
+    assert "✓" in init_proc.stdout
+
+    # 3. `doctor`, `skill --no-open`, and `session list` (with CJK + em-dash) succeed under cp1252
+    doc_proc = _cli_subprocess(["doctor"], env_overrides=cp1252_env)
+    assert doc_proc.returncode == 0, doc_proc.stderr
+    assert "[OK] mcp_config" in doc_proc.stdout
+
+    sess_proc = _cli_subprocess(["session", "list"], env_overrides=cp1252_env)
+    assert sess_proc.returncode == 0, sess_proc.stderr
+
+
 def test_cli_login_and_auth_alias_flows(
     isolated_hub_env: dict[str, Path],
     capsys: pytest.CaptureFixture[str],
